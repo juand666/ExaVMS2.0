@@ -1,100 +1,92 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, boolean, timestamp, uniqueIndex, index } from "drizzle-orm/pg-core";
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 import { createInsertSchema } from "drizzle-zod";
 import { relations } from "drizzle-orm";
 import { z } from "zod";
 
-// Users table (extended from existing)
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+// Users table - simplified for authentication
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(),
   username: text("username").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
-  email: text("email").notNull().unique(), 
-  firstName: text("first_name"),
-  lastName: text("last_name"),
-  isAdmin: boolean("is_admin").default(false).notNull(),
-  isActive: boolean("is_active").default(true).notNull(),
-  lastLogin: timestamp("last_login"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  isAdmin: integer("is_admin", { mode: "boolean" }).default(false).notNull(),
+  isActive: integer("is_active", { mode: "boolean" }).default(true).notNull(),
+  lastLogin: text("last_login"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
 });
 
-// Groups table
-export const groups = pgTable("groups", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  name: text("name").notNull().unique(),
-  description: text("description"),
-  isActive: boolean("is_active").default(true).notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
-
-// User-Group junction table (many-to-many)
-export const userGroups = pgTable("user_groups", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  groupId: varchar("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-});
-
-// Group-Camera permissions table
-export const groupCameraPermissions = pgTable("group_camera_permissions", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  groupId: varchar("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
-  hostId: text("host_id").notNull(), // Reference to Frigate server
-  cameraId: text("camera_id").notNull(), // Camera identifier within the host
-  canView: boolean("can_view").default(true).notNull(),
-  canControl: boolean("can_control").default(false).notNull(), // PTZ controls, etc.
-  canRecord: boolean("can_record").default(false).notNull(),
-  canExport: boolean("can_export").default(false).notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
-
-// User sessions table for auth management
-export const userSessions = pgTable("user_sessions", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+// Sessions table for authentication
+export const sessions = sqliteTable("sessions", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   sessionId: text("session_id").notNull().unique(),
-  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  ipAddress: text("ip_address"),
-  userAgent: text("user_agent"),
-  expiresAt: timestamp("expires_at").notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  expiresAt: text("expires_at").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+// Hosts table
+export const hosts = sqliteTable("hosts", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  baseUrl: text("base_url").notNull(),
+  headersJson: text("headers_json"), // JSON string for headers
+  enabled: integer("enabled", { mode: "boolean" }).default(true).notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+// Views table
+export const views = sqliteTable("views", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  ownerId: text("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  description: text("description"),
+  isPublic: integer("is_public", { mode: "boolean" }).default(false).notNull(),
+  tags: text("tags"), // JSON array as string
+  layoutJson: text("layout_json").notNull(), // JSON string for layout
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+// Shares table
+export const shares = sqliteTable("shares", {
+  id: text("id").primaryKey(),
+  viewId: text("view_id").notNull().references(() => views.id, { onDelete: "cascade" }),
+  granteeType: text("grantee_type").notNull(), // user|email|role
+  grantee: text("grantee").notNull(),
+  perm: text("perm").notNull(), // view|edit|admin
+  expiresAt: text("expires_at"),
+  createdAt: text("created_at").notNull(),
 });
 
 // Define relations
 export const usersRelations = relations(users, ({ many }) => ({
-  userGroups: many(userGroups),
-  sessions: many(userSessions),
+  sessions: many(sessions),
 }));
 
-export const groupsRelations = relations(groups, ({ many }) => ({
-  userGroups: many(userGroups),
-  cameraPermissions: many(groupCameraPermissions),
-}));
-
-export const userGroupsRelations = relations(userGroups, ({ one }) => ({
+export const sessionsRelations = relations(sessions, ({ one }) => ({
   user: one(users, {
-    fields: [userGroups.userId],
+    fields: [sessions.userId],
     references: [users.id],
   }),
-  group: one(groups, {
-    fields: [userGroups.groupId],
-    references: [groups.id],
-  }),
 }));
 
-export const groupCameraPermissionsRelations = relations(groupCameraPermissions, ({ one }) => ({
-  group: one(groups, {
-    fields: [groupCameraPermissions.groupId],
-    references: [groups.id],
-  }),
+export const hostsRelations = relations(hosts, ({ many }) => ({
+  // Add relations if needed
 }));
 
-export const userSessionsRelations = relations(userSessions, ({ one }) => ({
-  user: one(users, {
-    fields: [userSessions.userId],
+export const viewsRelations = relations(views, ({ one, many }) => ({
+  owner: one(users, {
+    fields: [views.ownerId],
     references: [users.id],
+  }),
+  shares: many(shares),
+}));
+
+export const sharesRelations = relations(shares, ({ one }) => ({
+  view: one(views, {
+    fields: [shares.viewId],
+    references: [views.id],
   }),
 }));
 
@@ -102,10 +94,6 @@ export const userSessionsRelations = relations(userSessions, ({ one }) => ({
 // Public user schemas (excludes admin fields)
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
-  passwordHash: true,
-  isAdmin: true,
-  isActive: true,
-  lastLogin: true,
   createdAt: true,
   updatedAt: true,
 }).extend({
@@ -114,10 +102,6 @@ export const insertUserSchema = createInsertSchema(users).omit({
     .regex(/[a-z]/, "Password must contain at least one lowercase letter")
     .regex(/[0-9]/, "Password must contain at least one number"),
   confirmPassword: z.string(),
-  email: z.string().email("Please enter a valid email address"),
-  username: z.string().min(3, "Username must be at least 3 characters")
-    .max(50, "Username must be less than 50 characters")
-    .regex(/^[a-zA-Z0-9_-]+$/, "Username can only contain letters, numbers, underscores, and hyphens"),
 }).refine((data) => data.password === data.confirmPassword, {
   message: "Passwords don't match",
   path: ["confirmPassword"],
@@ -126,8 +110,6 @@ export const insertUserSchema = createInsertSchema(users).omit({
 // Admin user schemas (includes admin fields)
 export const adminInsertUserSchema = createInsertSchema(users).omit({
   id: true,
-  passwordHash: true,
-  lastLogin: true,
   createdAt: true,
   updatedAt: true,
 }).extend({
@@ -136,10 +118,6 @@ export const adminInsertUserSchema = createInsertSchema(users).omit({
     .regex(/[a-z]/, "Password must contain at least one lowercase letter")
     .regex(/[0-9]/, "Password must contain at least one number"),
   confirmPassword: z.string(),
-  email: z.string().email("Please enter a valid email address"),
-  username: z.string().min(3, "Username must be at least 3 characters")
-    .max(50, "Username must be less than 50 characters")
-    .regex(/^[a-zA-Z0-9_-]+$/, "Username can only contain letters, numbers, underscores, and hyphens"),
 }).refine((data) => data.password === data.confirmPassword, {
   message: "Passwords don't match",
   path: ["confirmPassword"],
@@ -147,32 +125,15 @@ export const adminInsertUserSchema = createInsertSchema(users).omit({
 
 export const updateUserSchema = createInsertSchema(users).omit({
   id: true,
-  passwordHash: true,
-  isAdmin: true,
-  isActive: true,
-  lastLogin: true,
   createdAt: true,
   updatedAt: true,
 }).extend({
-  email: z.string().email("Please enter a valid email address").optional(),
-  username: z.string().min(3, "Username must be at least 3 characters")
-    .max(50, "Username must be less than 50 characters")
-    .regex(/^[a-zA-Z0-9_-]+$/, "Username can only contain letters, numbers, underscores, and hyphens")
-    .optional(),
 }).partial();
 
 export const adminUpdateUserSchema = createInsertSchema(users).omit({
   id: true,
-  passwordHash: true,
-  lastLogin: true,
   createdAt: true,
   updatedAt: true,
-}).extend({
-  email: z.string().email("Please enter a valid email address").optional(),
-  username: z.string().min(3, "Username must be at least 3 characters")
-    .max(50, "Username must be less than 50 characters")
-    .regex(/^[a-zA-Z0-9_-]+$/, "Username can only contain letters, numbers, underscores, and hyphens")
-    .optional(),
 }).partial();
 
 export const changePasswordSchema = z.object({
@@ -184,38 +145,55 @@ export const changePasswordSchema = z.object({
   path: ["confirmPassword"],
 });
 
-export const insertGroupSchema = createInsertSchema(groups).omit({
+export const insertHostSchema = createInsertSchema(hosts).omit({
+  id: true,
+  createdAt: true,
+}).extend({
+  name: z.string().min(1, "Name is required"),
+  baseUrl: z.string().url("Must be a valid URL"),
+  headers: z.record(z.string()).optional(),
+});
+
+export const updateHostSchema = insertHostSchema.partial();
+
+export const insertViewSchema = createInsertSchema(views).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
 }).extend({
-  name: z.string().min(1, "Group name is required")
-    .max(100, "Group name must be less than 100 characters")
-    .regex(/^[a-zA-Z0-9\s_-]+$/, "Group name can only contain letters, numbers, spaces, underscores, and hyphens"),
-  description: z.string().max(500, "Description must be less than 500 characters").optional(),
+  name: z.string().min(1, "Name is required"),
+  layout: z.object({
+    grid: z.object({ cols: z.number(), rowHeight: z.number() }),
+    tiles: z.array(z.object({
+      id: z.string(),
+      kind: z.enum(['live_hls', 'live_jpeg', 'event_hls', 'stat', 'mosaic']),
+      source: z.object({ hostId: z.string(), camera: z.string(), eventId: z.string().optional() }),
+      x: z.number(), y: z.number(), w: z.number(), h: z.number(),
+      opts: z.object({ lowLatency: z.boolean().optional(), osd: z.boolean().optional(), fit: z.enum(['cover', 'contain']).optional() }).optional(),
+    })),
+  }),
+  tags: z.array(z.string()).optional(),
 });
 
-export const updateGroupSchema = insertGroupSchema.partial();
+export const updateViewSchema = insertViewSchema.partial();
 
-export const insertUserGroupSchema = createInsertSchema(userGroups).omit({
+export const insertShareSchema = createInsertSchema(shares).omit({
   id: true,
   createdAt: true,
-});
-
-export const insertGroupCameraPermissionSchema = createInsertSchema(groupCameraPermissions).omit({
-  id: true,
-  createdAt: true,
-  updatedAt: true,
 }).extend({
-  hostId: z.string().min(1, "Host ID is required"),
-  cameraId: z.string().min(1, "Camera ID is required"),
+  granteeType: z.enum(['user', 'email', 'role']),
+  perm: z.enum(['view', 'edit', 'admin']),
 });
-
-export const updateGroupCameraPermissionSchema = insertGroupCameraPermissionSchema.partial();
 
 export const loginSchema = z.object({
   username: z.string().min(1, "Username is required"),
   password: z.string().min(1, "Password is required"),
+});
+
+// Session schema
+export const insertSessionSchema = createInsertSchema(sessions).omit({
+  id: true,
+  createdAt: true,
 });
 
 // Types
@@ -226,37 +204,18 @@ export type UpdateUser = z.infer<typeof updateUserSchema>;
 export type AdminUpdateUser = z.infer<typeof adminUpdateUserSchema>;
 export type ChangePassword = z.infer<typeof changePasswordSchema>;
 
-export type Group = typeof groups.$inferSelect;
-export type InsertGroup = z.infer<typeof insertGroupSchema>;
-export type UpdateGroup = z.infer<typeof updateGroupSchema>;
+export type Session = typeof sessions.$inferSelect;
+export type InsertSession = z.infer<typeof insertSessionSchema>;
 
-export type UserGroup = typeof userGroups.$inferSelect;
-export type InsertUserGroup = z.infer<typeof insertUserGroupSchema>;
+export type Host = typeof hosts.$inferSelect;
+export type InsertHost = z.infer<typeof insertHostSchema>;
+export type UpdateHost = z.infer<typeof updateHostSchema>;
 
-export type GroupCameraPermission = typeof groupCameraPermissions.$inferSelect;
-export type InsertGroupCameraPermission = z.infer<typeof insertGroupCameraPermissionSchema>;
-export type UpdateGroupCameraPermission = z.infer<typeof updateGroupCameraPermissionSchema>;
+export type View = typeof views.$inferSelect;
+export type InsertView = z.infer<typeof insertViewSchema>;
+export type UpdateView = z.infer<typeof updateViewSchema>;
 
-export type UserSession = typeof userSessions.$inferSelect;
+export type Share = typeof shares.$inferSelect;
+export type InsertShare = z.infer<typeof insertShareSchema>;
+
 export type Login = z.infer<typeof loginSchema>;
-
-// Helper types for API responses
-export type UserWithGroups = User & {
-  userGroups: (UserGroup & {
-    group: Group;
-  })[];
-};
-
-export type GroupWithPermissions = Group & {
-  cameraPermissions: GroupCameraPermission[];
-};
-
-export type GroupWithUsers = Group & {
-  userGroups: (UserGroup & {
-    user: Pick<User, 'id' | 'username' | 'email' | 'firstName' | 'lastName'>;
-  })[];
-};
-
-// Database constraints and indexes
-// Note: Unique constraints will be enforced at the application level for now
-// due to Drizzle ORM limitations with composite unique constraints.

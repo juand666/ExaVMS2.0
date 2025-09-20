@@ -11,6 +11,8 @@ interface Camera {
   hostId: string;
   hostName: string;
   cameraName: string;
+  streamUrl?: string;
+  thumbnailUrl?: string;
   status: "online" | "offline" | "loading" | "error";
   kind: "live_hls" | "live_jpeg" | "event_hls" | "mosaic";
 }
@@ -19,6 +21,7 @@ interface CameraGridProps {
   cameras: Camera[];
   title?: string;
   editable?: boolean;
+  draggable?: boolean;
   onSave?: () => void;
   onShare?: () => void;
   onAddCamera?: () => void;
@@ -30,6 +33,7 @@ export default function CameraGrid({
   cameras,
   title = "Camera View",
   editable = false,
+  draggable = false,
   onSave,
   onShare,
   onAddCamera,
@@ -150,6 +154,9 @@ export default function CameraGrid({
             <CameraTile
               key={camera.id}
               {...camera}
+              draggable={draggable}
+              useRTSP={true}
+              autoPlay={true}
             />
           ))}
         </div>

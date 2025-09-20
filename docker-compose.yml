@@ -1,0 +1,68 @@
+services:
+  # RTSP Proxy Server (Python) - Usando imagen simplificada
+  rtsp-proxy:
+    image: python:3.11-slim
+    ports:
+      - "5001:5001"
+    environment:
+      - FRIGATE_URL=http://host.docker.internal:5000
+      - FLASK_ENV=development
+    volumes:
+      - ./server/rtsp_proxy.py:/app/rtsp_proxy.py
+      - ./server:/app/server
+      - ./requirements.txt:/app/requirements.txt
+    working_dir: /app
+    command: >
+      sh -c "
+        apt-get update && apt-get install -y ffmpeg libglib2.0-0 libsm6 libxext6 &&
+        pip install -r requirements.txt &&
+        python rtsp_proxy.py --host 0.0.0.0 --port 5001
+      "
+    networks:
+      - exavms-network
+    restart: unless-stopped
+
+  # API Server (Node.js) - Usando imagen simplificada
+  api:
+    image: node:20-alpine
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - SESSION_SECRET=exavms-production-secret-key-change-this
+      - DATABASE_URL=/app/data/exavms.db
+      - RTSP_PROXY_URL=http://rtsp-proxy:5001
+    volumes:
+      - ./server:/app/server
+      - ./shared:/app/shared
+      - ./package.json:/app/package.json
+      - ./package-lock.json:/app/package-lock.json
+      - db_data:/app/data
+    working_dir: /app
+    command: >
+      sh -c "
+        apk add --no-cache python3 py3-pip make g++ sqlite-dev &&
+        npm ci --only=production &&
+        mkdir -p /app/data &&
+        node server/index.js
+      "
+    depends_on:
+      - rtsp-proxy
+    networks:
+      - exavms-network
+    restart: unless-stopped
+
+  # Base de datos SQLite
+  db:
+    image: alpine:latest
+    volumes:
+      - db_data:/app/data
+    command: sh -c "mkdir -p /app/data && chmod 777 /app/data"
+
+networks:
+  exavms-network:
+    driver: bridge
+
+volumes:
+  db_data:
+    driver: local

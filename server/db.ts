@@ -1,15 +1,19 @@
-import { Pool, neonConfig } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-serverless';
-import ws from "ws";
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import Database from 'better-sqlite3';
 import * as schema from "@shared/schema";
 
-neonConfig.webSocketConstructor = ws;
+// Create DB directory if it doesn't exist
+import { mkdirSync } from 'fs';
+import { dirname } from 'path';
 
-if (!process.env.DATABASE_URL) {
-  throw new Error(
-    "DATABASE_URL must be set. Did you forget to provision a database?",
-  );
+const dbPath = './DB/exavms.db';
+const dbDir = dirname(dbPath);
+
+try {
+  mkdirSync(dbDir, { recursive: true });
+} catch (error) {
+  // Directory might already exist
 }
 
-export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-export const db = drizzle({ client: pool, schema });
+const sqlite = new Database(dbPath);
+export const db = drizzle({ client: sqlite, schema });

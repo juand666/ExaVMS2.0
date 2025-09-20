@@ -1,0 +1,335 @@
+openapi: 3.0.3
+info:
+  title: ExaVMS 2.0 API
+  version: 1.0.0
+  description: Multi-server video management system API
+
+servers:
+  - url: http://localhost:8081/api
+    description: Development server
+
+paths:
+  /hosts:
+    get:
+      summary: List hosts
+      responses:
+        '200':
+          description: List of hosts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Host'
+    post:
+      summary: Create host
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HostInput'
+      responses:
+        '201':
+          description: Host created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Host'
+
+  /hosts/{id}:
+    get:
+      summary: Get host
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Host details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Host'
+    patch:
+      summary: Update host
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HostUpdate'
+      responses:
+        '200':
+          description: Host updated
+    delete:
+      summary: Delete host
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Host deleted
+
+  /views:
+    get:
+      summary: List views
+      responses:
+        '200':
+          description: List of views
+    post:
+      summary: Create view
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ViewInput'
+      responses:
+        '201':
+          description: View created
+
+  /views/{id}:
+    get:
+      summary: Get view
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: View details
+    patch:
+      summary: Update view
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ViewUpdate'
+      responses:
+        '200':
+          description: View updated
+    delete:
+      summary: Delete view
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: View deleted
+
+  /views/{id}/share:
+    post:
+      summary: Share view
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareInput'
+      responses:
+        '201':
+          description: View shared
+
+components:
+  schemas:
+    Host:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        baseUrl:
+          type: string
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    HostInput:
+      type: object
+      required:
+        - name
+        - baseUrl
+      properties:
+        name:
+          type: string
+        baseUrl:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+
+    HostUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        baseUrl:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        enabled:
+          type: boolean
+
+    View:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        ownerId:
+          type: string
+        description:
+          type: string
+        isPublic:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+        layout:
+          $ref: '#/components/schemas/Layout'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Layout:
+      type: object
+      properties:
+        grid:
+          type: object
+          properties:
+            cols:
+              type: integer
+            rowHeight:
+              type: integer
+        tiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tile'
+
+    Tile:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [live_hls, live_jpeg, event_hls, stat, mosaic]
+        source:
+          type: object
+          properties:
+            hostId:
+              type: string
+            camera:
+              type: string
+            eventId:
+              type: string
+        x:
+          type: integer
+        y:
+          type: integer
+        w:
+          type: integer
+        h:
+          type: integer
+        opts:
+          type: object
+
+    ViewInput:
+      type: object
+      required:
+        - name
+        - layout
+      properties:
+        name:
+          type: string
+        layout:
+          $ref: '#/components/schemas/Layout'
+        tags:
+          type: array
+          items:
+            type: string
+        description:
+          type: string
+        isPublic:
+          type: boolean
+
+    ViewUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        layout:
+          $ref: '#/components/schemas/Layout'
+        tags:
+          type: array
+          items:
+            type: string
+        description:
+          type: string
+        isPublic:
+          type: boolean
+
+    ShareInput:
+      type: object
+      required:
+        - granteeType
+        - grantee
+        - perm
+      properties:
+        granteeType:
+          type: string
+          enum: [user, email, role]
+        grantee:
+          type: string
+        perm:
+          type: string
+          enum: [view, edit, admin]
+        expiresAt:
+          type: string
+          format: date-time

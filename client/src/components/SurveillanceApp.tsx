@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ThemeProvider } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import CameraTile from "@/components/CameraTile";
 import { 
   SidebarProvider, 
   Sidebar, 
@@ -21,7 +22,10 @@ import {
   Plus, 
   Settings,
   User,
-  LogOut
+  LogOut,
+  AlertTriangle,
+  Video,
+  X
 } from "lucide-react";
 import HostCard from "./HostCard";
 import CameraGrid from "./CameraGrid";
@@ -32,67 +36,14 @@ import LanguageToggle from "./LanguageToggle";
 import StatusIndicator from "./StatusIndicator";
 import ServerTree from "./ServerTree";
 import AdminSettings from "./AdminSettings";
+import HostsPage from "@/pages/HostsPage";
+import ViewEditorPage from "@/pages/ViewEditorPage";
+import EventsPage from "@/pages/EventsPage";
+import RecordingsPage from "@/pages/RecordingsPage";
 import { I18nProvider, useI18n } from "@/contexts/I18nContext";
-
-//todo: remove mock functionality
-const mockHosts = [
-  {
-    id: 'ava',
-    name: 'Avellaneda',
-    baseUrl: 'https://ava:8971',
-    status: 'online' as const,
-    cameraCount: 12,
-    cameras: [
-      { id: 'cam1', name: 'Front Door', status: 'online' as const, kind: 'live_hls' as const },
-      { id: 'cam2', name: 'Parking Lot', status: 'online' as const, kind: 'live_jpeg' as const },
-      { id: 'cam3', name: 'Reception', status: 'loading' as const, kind: 'live_hls' as const },
-      { id: 'cam4', name: 'Emergency Exit', status: 'online' as const, kind: 'event_hls' as const },
-    ],
-  },
-  {
-    id: 'hel',
-    name: 'Helios',
-    baseUrl: 'https://hel:8971',
-    status: 'warning' as const,
-    cameraCount: 8,
-    lastSeen: '2 minutes ago',
-    cameras: [
-      { id: 'cam5', name: 'Back Yard', status: 'loading' as const, kind: 'live_hls' as const },
-      { id: 'cam6', name: 'Side Gate', status: 'error' as const, kind: 'live_hls' as const },
-      { id: 'cam7', name: 'Warehouse', status: 'online' as const, kind: 'live_jpeg' as const },
-      { id: 'cam8', name: 'Loading Dock', status: 'offline' as const, kind: 'mosaic' as const },
-    ],
-  },
-  {
-    id: 'off',
-    name: 'Offline Server',
-    baseUrl: 'https://offline:8971',
-    status: 'offline' as const,
-    cameraCount: 0,
-    lastSeen: '1 hour ago',
-    cameras: [],
-  },
-];
-
-// Generate unified camera list from hosts
-const getAllCameras = () => {
-  const cameras: any[] = [];
-  mockHosts.forEach(host => {
-    host.cameras.forEach(camera => {
-      cameras.push({
-        id: camera.id,
-        hostId: host.id,
-        hostName: host.name,
-        cameraName: camera.name,
-        status: camera.status,
-        kind: camera.kind,
-      });
-    });
-  });
-  return cameras;
-};
-
-const mockCameras = getAllCameras();
+import { useAuth } from "@/contexts/AuthContext";
+import { getAllCameras, Hosts as HostsAPI } from "@/lib/api";
+import type { Host } from "@shared/schema";
 
 const mockViews = [
   { id: '1', name: 'Security Overview', cameraCount: 4, isPublic: false },
@@ -100,18 +51,46 @@ const mockViews = [
   { id: '3', name: 'Perimeter Check', cameraCount: 6, isPublic: false },
 ];
 
-type ViewType = "dashboard" | "hosts" | "cameras" | "views";
+type ViewType = "dashboard" | "hosts" | "cameras" | "views" | "editor" | "events" | "recordings";
 
 function SurveillanceAppContent() {
   const { t } = useI18n();
+  const { user, logout } = useAuth();
+  const [hosts, setHosts] = useState<Host[]>([]);
+  const [cameras, setCameras] = useState<any[]>([]);
   const [currentView, setCurrentView] = useState<ViewType>("dashboard");
-  const [showAddHostDialog, setShowAddHostDialog] = useState(false);
   const [selectedCameras, setSelectedCameras] = useState<Set<string>>(new Set());
-  const [isGridEditing, setIsGridEditing] = useState(false);
+  const [isGridEditing, setIsGridEditing] = useState(true);
+  const [isGridFullscreen, setIsGridFullscreen] = useState(false);
   const [showAdminSettings, setShowAdminSettings] = useState(false);
+  const [maximizedCamera, setMaximizedCamera] = useState<any>(null);
+
+  useEffect(() => {
+    loadHostsAndCameras();
+  }, []);
+
+  const loadHostsAndCameras = async () => {
+    try {
+      const [hostsResponse, camerasData] = await Promise.all([
+        HostsAPI.list(),
+        getAllCameras()
+      ]);
+      setHosts(hostsResponse.data || []);
+      setCameras(camerasData);
+    } catch (error) {
+      console.error('Error loading data:', error);
+    }
+  };
   
-  const onlineHosts = mockHosts.filter(h => h.status === 'online').length;
-  const totalCameras = mockHosts.reduce((sum, h) => sum + h.cameraCount, 0);
+  // Reload data when view changes
+  useEffect(() => {
+    if (currentView === "dashboard" || currentView === "hosts" || currentView === "cameras") {
+      loadHostsAndCameras();
+    }
+  }, [currentView]);
+  
+  const onlineHosts = hosts.filter(h => h.enabled).length;
+  const totalCameras = cameras.length;
   
   const sidebarStyle = {
     "--sidebar-width": "20rem",
@@ -121,28 +100,17 @@ function SurveillanceAppContent() {
   const renderMainContent = () => {
     switch (currentView) {
       case "hosts":
-        return (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between">
-              <h1 className="text-2xl font-bold">{t('servers.title')}</h1>
-              <Button onClick={() => setShowAddHostDialog(true)} data-testid="button-add-host">
-                <Plus className="w-4 h-4 mr-2" />
-                {t('servers.addServer')}
-              </Button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {mockHosts.map((host) => (
-                <HostCard key={host.id} {...host} />
-              ))}
-            </div>
-          </div>
-        );
+        return <HostsPage onDataChange={loadHostsAndCameras} />;
       
       case "cameras":
         return (
           <div className="space-y-6">
             <h1 className="text-2xl font-bold">{t('cameras.title')}</h1>
-            <CameraGrid cameras={mockCameras} title={t('cameras.allAvailable')} />
+            <CameraGrid 
+              cameras={cameras} 
+              title={t('cameras.allAvailable')} 
+              draggable={true}
+            />
           </div>
         );
       
@@ -151,7 +119,7 @@ function SurveillanceAppContent() {
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <h1 className="text-2xl font-bold">{t('views.title')}</h1>
-              <Button data-testid="button-create-view">
+              <Button onClick={() => setCurrentView("editor")} data-testid="button-create-view">
                 <Plus className="w-4 h-4 mr-2" />
                 {t('views.createView')}
               </Button>
@@ -176,6 +144,15 @@ function SurveillanceAppContent() {
           </div>
         );
       
+      case "editor":
+        return <ViewEditorPage />;
+      
+      case "events":
+        return <EventsPage />;
+      
+      case "recordings":
+        return <RecordingsPage />;
+      
       default:
         return (
           <div className="space-y-6">
@@ -187,7 +164,7 @@ function SurveillanceAppContent() {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm text-muted-foreground">{t('dashboard.activeServers')}</p>
-                    <p className="text-2xl font-bold">{onlineHosts}/{mockHosts.length}</p>
+                    <p className="text-2xl font-bold">{onlineHosts}/{hosts.length}</p>
                   </div>
                   <Server className="w-8 h-8 text-muted-foreground" />
                 </div>
@@ -216,7 +193,7 @@ function SurveillanceAppContent() {
             
             {/* Main Camera Grid with Drag & Drop */}
             <DragDropGrid 
-              cameras={mockCameras} 
+              cameras={cameras} 
               title={t('dashboard.liveTitle')} 
               editable={true}
               isEditing={isGridEditing}
@@ -224,10 +201,32 @@ function SurveillanceAppContent() {
               onSave={() => console.log('View saved')}
               onShare={() => console.log('View shared')}
               onAddCamera={() => console.log('Add camera')}
+              onCameraPlay={handleCameraPlay}
+              onCameraMaximize={handleCameraMaximize}
+              onFullscreen={handleGridFullscreen}
+              isFullscreen={isGridFullscreen}
             />
           </div>
         );
     }
+  };
+
+  const handleCameraPlay = (camera: any) => {
+    console.log('Camera play requested:', camera.cameraName);
+    // The DragDropGrid handles adding the camera to the grid automatically
+  };
+
+  const handleCameraMaximize = (camera: any) => {
+    console.log('Camera maximize requested:', camera.cameraName);
+    setMaximizedCamera(camera);
+  };
+
+  const handleCloseMaximizedCamera = () => {
+    setMaximizedCamera(null);
+  };
+
+  const handleGridFullscreen = () => {
+    setIsGridFullscreen(!isGridFullscreen);
   };
 
   return (
@@ -257,7 +256,7 @@ function SurveillanceAppContent() {
                         <Server className="w-4 h-4" />
                         <span>{t('nav.hosts')}</span>
                         <Badge variant="outline" className="ml-auto">
-                          {mockHosts.length}
+                          {hosts.length}
                         </Badge>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -287,6 +286,24 @@ function SurveillanceAppContent() {
                     </SidebarMenuItem>
                     <SidebarMenuItem>
                       <SidebarMenuButton 
+                        onClick={() => setCurrentView("events")}
+                        data-testid="nav-events"
+                      >
+                        <AlertTriangle className="w-4 h-4" />
+                        <span>{t('nav.events')}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton 
+                        onClick={() => setCurrentView("recordings")}
+                        data-testid="nav-recordings"
+                      >
+                        <Video className="w-4 h-4" />
+                        <span>{t('nav.recordings')}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton 
                         onClick={() => setShowAdminSettings(true)}
                         data-testid="nav-settings"
                       >
@@ -302,20 +319,29 @@ function SurveillanceAppContent() {
               <SidebarGroup>
                 <SidebarGroupLabel>{t('sidebar.serversAndCameras')}</SidebarGroupLabel>
                 <SidebarGroupContent>
-                  <ServerTree
-                    hosts={mockHosts}
+                  <ServerTree 
+                    hosts={hosts.map(host => ({
+                      id: host.id,
+                      name: host.name,
+                      status: host.enabled ? 'online' as const : 'offline' as const,
+                      cameras: cameras.filter(camera => camera.hostId === host.id).map(camera => ({
+                        id: camera.id,
+                        name: camera.cameraName,
+                        status: camera.status,
+                        kind: camera.kind
+                      }))
+                    }))}
                     selectedCameras={selectedCameras}
                     onCameraSelect={(hostId, cameraId) => {
-                      const key = `${hostId}-${cameraId}`;
+                      const cameraKey = `${hostId}-${cameraId}`;
                       const newSelected = new Set(selectedCameras);
-                      if (newSelected.has(key)) {
-                        newSelected.delete(key);
+                      if (newSelected.has(cameraKey)) {
+                        newSelected.delete(cameraKey);
                       } else {
-                        newSelected.add(key);
+                        newSelected.add(cameraKey);
                       }
                       setSelectedCameras(newSelected);
                     }}
-                    onCameraDragStart={(hostId, cameraId) => console.log('Camera drag started:', hostId, cameraId)}
                   />
                 </SidebarGroupContent>
               </SidebarGroup>
@@ -331,6 +357,11 @@ function SurveillanceAppContent() {
               </div>
               
               <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 text-sm">
+                  <User className="w-4 h-4" />
+                  <span>{user?.username}</span>
+                  {user?.isAdmin && <Badge variant="secondary">Admin</Badge>}
+                </div>
                 <LanguageToggle />
                 <ThemeToggle />
                 <Button 
@@ -343,13 +374,7 @@ function SurveillanceAppContent() {
                 <Button 
                   variant="ghost" 
                   size="icon"
-                  data-testid="button-profile"
-                >
-                  <User className="w-4 h-4" />
-                </Button>
-                <Button 
-                  variant="ghost" 
-                  size="icon"
+                  onClick={logout}
                   data-testid="button-logout"
                 >
                   <LogOut className="w-4 h-4" />
@@ -367,13 +392,31 @@ function SurveillanceAppContent() {
             </main>
           </div>
         </div>
-        
-        <AddHostDialog
-          open={showAddHostDialog}
-          onOpenChange={setShowAddHostDialog}
-          onSubmit={(data) => console.log('Host submitted:', data)}
-        />
       </SidebarProvider>
+
+      {/* Maximized Camera Modal */}
+      {maximizedCamera && (
+        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center">
+          <div className="relative w-full h-full max-w-7xl max-h-screen p-4">
+            <Button
+              variant="outline"
+              size="icon"
+              className="absolute top-4 right-4 z-10"
+              onClick={handleCloseMaximizedCamera}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+            <div className="w-full h-full">
+              <CameraTile
+                {...maximizedCamera}
+                isMaximized={true}
+                onMaximize={handleCloseMaximizedCamera}
+                autoPlay={true}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </ThemeProvider>
   );
 }

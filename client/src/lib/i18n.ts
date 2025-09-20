@@ -10,6 +10,8 @@ export const translations = {
     'nav.hosts': 'Servers',
     'nav.cameras': 'Cameras',
     'nav.views': 'Saved Views',
+    'nav.events': 'Events',
+    'nav.recordings': 'Recordings',
     
     // Dashboard
     'dashboard.title': 'Security Dashboard',
@@ -26,6 +28,8 @@ export const translations = {
     'servers.lastSeen': 'Last seen',
     'servers.cameras': 'cameras',
     'servers.camera': 'camera',
+    'servers.showCameras': 'Show Cameras',
+    'servers.hideCameras': 'Hide Cameras',
     
     // Cameras
     'cameras.title': 'All Cameras',
@@ -133,6 +137,8 @@ export const translations = {
     'nav.hosts': 'Servidores',
     'nav.cameras': 'Cámaras',
     'nav.views': 'Vistas Guardadas',
+    'nav.events': 'Eventos',
+    'nav.recordings': 'Grabaciones',
     
     // Dashboard
     'dashboard.title': 'Panel de Seguridad',
@@ -149,6 +155,8 @@ export const translations = {
     'servers.lastSeen': 'Visto por última vez',
     'servers.cameras': 'cámaras',
     'servers.camera': 'cámara',
+    'servers.showCameras': 'Mostrar Cámaras',
+    'servers.hideCameras': 'Ocultar Cámaras',
     
     // Cameras
     'cameras.title': 'Todas las Cámaras',

@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Grid, Plus, Save, Share, X } from "lucide-react";
@@ -11,8 +11,15 @@ interface Camera {
   hostId: string;
   hostName: string;
   cameraName: string;
+  streamUrl?: string;
+  thumbnailUrl?: string;
+  hlsUrl?: string;
+  hostUrl?: string;
   status: "online" | "offline" | "loading" | "error";
   kind: "live_hls" | "live_jpeg" | "event_hls" | "mosaic";
+  fullscreenStreamUrl?: string;
+  fullscreenHlsUrl?: string;
+  hasMultipleStreams?: boolean;
 }
 
 interface GridSlot {
@@ -29,6 +36,10 @@ interface DragDropGridProps {
   onSave?: () => void;
   onShare?: () => void;
   onAddCamera?: () => void;
+  onCameraPlay?: (camera: Camera) => void;
+  onCameraMaximize?: (camera: Camera) => void;
+  onFullscreen?: () => void;
+  isFullscreen?: boolean;
   onCameraRemove?: (cameraId: string) => void;
 }
 
@@ -36,19 +47,23 @@ type GridLayout = "1x1" | "2x2" | "3x3" | "4x4";
 
 export default function DragDropGrid({
   cameras,
-  title,
+  title = "Camera View",
   editable = false,
   isEditing: externalIsEditing,
   onEditingChange,
   onSave,
   onShare,
   onAddCamera,
-  onCameraRemove,
+  onCameraPlay,
+  onCameraMaximize,
+  onFullscreen,
+  isFullscreen = false,
 }: DragDropGridProps) {
   const { t } = useI18n();
   const [layout, setLayout] = useState<GridLayout>("2x2");
   const [internalIsEditing, setInternalIsEditing] = useState(false);
   const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
+  const [internalIsFullscreen, setInternalIsFullscreen] = useState(false);
   
   const gridTitle = title || t('cameras.title');
   
@@ -56,6 +71,10 @@ export default function DragDropGrid({
   const isEditing = externalIsEditing !== undefined ? externalIsEditing : internalIsEditing;
   const setIsEditing = onEditingChange || setInternalIsEditing;
   
+  // Use external fullscreen state if provided, otherwise use internal
+  const currentIsFullscreen = isFullscreen !== undefined ? isFullscreen : internalIsFullscreen;
+  const setCurrentIsFullscreen = onFullscreen || (() => setInternalIsFullscreen(!internalIsFullscreen));
+
   // Initialize grid slots based on layout
   const getGridSize = (layout: GridLayout): number => {
     switch (layout) {
@@ -203,137 +222,293 @@ export default function DragDropGrid({
     setIsEditing(false);
   };
 
+  const handleCameraPlay = (cameraData: any) => {
+    // Find the camera from available cameras
+    const camera = cameras.find(c => c.id === cameraData.id);
+    if (!camera) return;
+
+    // Check if camera is already in grid
+    const existingSlot = gridSlots.find(slot => 
+      slot.camera?.id === camera.id && slot.camera?.hostId === camera.hostId
+    );
+
+    if (existingSlot) {
+      // Camera is already in grid, just call the play callback
+      onCameraPlay?.(camera);
+      return;
+    }
+
+    // Find first empty slot
+    const emptySlot = gridSlots.find(slot => !slot.camera);
+    if (emptySlot) {
+      // Add camera to empty slot
+      setGridSlots(prev => prev.map(slot => 
+        slot.id === emptySlot.id 
+          ? { ...slot, camera }
+          : slot
+      ));
+    }
+
+    // Call the play callback
+    onCameraPlay?.(camera);
+  };
+
+  const handleCameraMaximize = (cameraData: any) => {
+    const camera = cameras.find(c => c.id === cameraData.id);
+    if (camera) {
+      onCameraMaximize?.(camera);
+    }
+  };
+
+  // Handle ESC key to exit fullscreen
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && currentIsFullscreen) {
+        setCurrentIsFullscreen();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [currentIsFullscreen, setCurrentIsFullscreen]);
+
+  const handleFullscreenToggle = () => {
+    setCurrentIsFullscreen();
+  };
+
   const layoutOptions: GridLayout[] = ["1x1", "2x2", "3x3", "4x4"];
   const activeCameras = gridSlots.filter(slot => slot.camera).length;
 
   return (
     <div className="space-y-4" data-testid="drag-drop-grid">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <h2 className="text-xl font-semibold">{title}</h2>
-          <Badge variant="outline">{activeCameras}/{gridSlots.length} {t('cameras.slots')}</Badge>
-        </div>
-        
-        <div className="flex items-center gap-2">
-          {/* Layout selector */}
-          <div className="flex items-center gap-1 p-1 border rounded-md">
-            {layoutOptions.map((option) => (
-              <Button
-                key={option}
-                size="sm"
-                variant={layout === option ? "default" : "ghost"}
-                onClick={() => handleLayoutChange(option)}
-                className="h-8 px-2"
-                data-testid={`button-layout-${option}`}
-              >
-                <Grid className="w-3 h-3 mr-1" />
-                {option}
-              </Button>
-            ))}
+      {/* Fullscreen overlay */}
+      {currentIsFullscreen && (
+        <div className="fixed inset-0 z-50 bg-black">
+          <div className="absolute top-4 right-4">
+            <Button
+              size="lg"
+              variant="secondary"
+              onClick={handleFullscreenToggle}
+              className="bg-black/50 hover:bg-black/70 text-white border-white/20"
+            >
+              <X className="w-6 h-6 mr-2" />
+              Exit Fullscreen
+            </Button>
           </div>
           
-          {editable && (
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={onAddCamera}
-                data-testid="button-add-camera"
-              >
-                <Plus className="w-4 h-4 mr-1" />
-                {t('cameras.addCamera')}
-              </Button>
+          <div className="h-full p-8">
+            <div 
+              className={cn(
+                "grid gap-4 h-full",
+                getGridCols(layout)
+              )}
+            >
+              {gridSlots.map((slot) => (
+                <div
+                  key={slot.id}
+                  className={cn(
+                    "relative aspect-video border-2 border-dashed border-gray-600 rounded-lg",
+                    "transition-colors duration-200",
+                    dragOverSlot === slot.id && "border-primary bg-primary/10",
+                    !slot.camera && "flex items-center justify-center"
+                  )}
+                  onDrop={(e) => handleDrop(e, slot.id)}
+                  onDragOver={(e) => handleDragOver(e, slot.id)}
+                  onDragLeave={handleDragLeave}
+                >
+                  {slot.camera ? (
+                    <div className="relative w-full h-full group">
+                      <div
+                        draggable={isEditing}
+                        onDragStart={(e) => handleSlotDragStart(e, slot.id)}
+                        className={cn(
+                          "w-full h-full",
+                          isEditing && "cursor-move"
+                        )}
+                      >
+                        <CameraTile 
+                          {...slot.camera} 
+                          onPlay={handleCameraPlay}
+                          onMaximize={handleCameraMaximize}
+                          isInGrid={true}
+                        />
+                      </div>
+                      
+                      {isEditing && (
+                        <Button
+                          size="icon"
+                          variant="destructive"
+                          className="absolute top-2 right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={() => handleRemoveCamera(slot.id)}
+                        >
+                          <X className="w-3 h-3" />
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-center text-gray-400 p-4">
+                      <Grid className="w-8 h-8 mx-auto mb-2" />
+                      <p className="text-sm">{t('cameras.dropHere')}</p>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Normal view */}
+      {!currentIsFullscreen && (
+        <>
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <h2 className="text-xl font-semibold">{title}</h2>
+              <Badge variant="outline">{activeCameras}/{gridSlots.length} {t('cameras.slots')}</Badge>
+            </div>
+            
+            <div className="flex items-center gap-2">
+              {/* Layout selector */}
+              <div className="flex items-center gap-1 p-1 border rounded-md">
+                {layoutOptions.map((option) => (
+                  <Button
+                    key={option}
+                    size="sm"
+                    variant={layout === option ? "default" : "ghost"}
+                    onClick={() => handleLayoutChange(option)}
+                    className="h-8 px-2"
+                    data-testid={`button-layout-${option}`}
+                  >
+                    <Grid className="w-3 h-3 mr-1" />
+                    {option}
+                  </Button>
+                ))}
+              </div>
               
-              {isEditing ? (
-                <Button
-                  size="sm"
-                  onClick={handleSave}
-                  data-testid="button-save-view"
-                >
-                  <Save className="w-4 h-4 mr-1" />
-                  {t('actions.save')}
-                </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setIsEditing(true)}
-                  data-testid="button-edit-view"
-                >
-                  {t('actions.edit')}
-                </Button>
+              {editable && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={onAddCamera}
+                    data-testid="button-add-camera"
+                  >
+                    <Plus className="w-4 h-4 mr-1" />
+                    {t('cameras.addCamera')}
+                  </Button>
+                  
+                  {isEditing ? (
+                    <Button
+                      size="sm"
+                      onClick={handleSave}
+                      data-testid="button-save-view"
+                    >
+                      <Save className="w-4 h-4 mr-1" />
+                      {t('actions.save')}
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setIsEditing(true)}
+                      data-testid="button-edit-view"
+                    >
+                      {t('actions.edit')}
+                    </Button>
+                  )}
+                  
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={onShare}
+                    data-testid="button-share-view"
+                  >
+                    <Share className="w-4 h-4 mr-1" />
+                    {t('actions.share')}
+                  </Button>
+                </>
               )}
               
+              {/* Fullscreen button */}
               <Button
                 size="sm"
                 variant="outline"
-                onClick={onShare}
-                data-testid="button-share-view"
+                onClick={handleFullscreenToggle}
+                data-testid="button-toggle-fullscreen"
               >
-                <Share className="w-4 h-4 mr-1" />
-                {t('actions.share')}
+                {currentIsFullscreen ? (
+                  <X className="w-4 h-4 mr-1" />
+                ) : (
+                  <Grid className="w-4 h-4 mr-1" />
+                )}
+                {currentIsFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
               </Button>
-            </>
-          )}
-        </div>
-      </div>
-      
-      {/* Camera Grid */}
-      <div 
-        className={cn(
-          "grid gap-4",
-          getGridCols(layout)
-        )}
-      >
-        {gridSlots.map((slot) => (
-          <div
-            key={slot.id}
+            </div>
+          </div>
+          
+          {/* Camera Grid */}
+          <div 
             className={cn(
-              "relative aspect-video border-2 border-dashed border-muted rounded-lg",
-              "transition-colors duration-200",
-              dragOverSlot === slot.id && "border-primary bg-primary/10",
-              !slot.camera && "flex items-center justify-center"
+              "grid gap-4",
+              getGridCols(layout)
             )}
-            onDrop={(e) => handleDrop(e, slot.id)}
-            onDragOver={(e) => handleDragOver(e, slot.id)}
-            onDragLeave={handleDragLeave}
-            data-testid={`grid-slot-${slot.id}`}
           >
-            {slot.camera ? (
-              <div className="relative w-full h-full group">
-                <div
-                  draggable={isEditing}
-                  onDragStart={(e) => handleSlotDragStart(e, slot.id)}
-                  className={cn(
-                    "w-full h-full",
-                    isEditing && "cursor-move"
-                  )}
-                >
-                  <CameraTile {...slot.camera} />
-                </div>
-                
-                {isEditing && (
-                  <Button
-                    size="icon"
-                    variant="destructive"
-                    className="absolute top-2 right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                    onClick={() => handleRemoveCamera(slot.id)}
-                    data-testid={`button-remove-${slot.id}`}
-                  >
-                    <X className="w-3 h-3" />
-                  </Button>
+            {gridSlots.map((slot) => (
+              <div
+                key={slot.id}
+                className={cn(
+                  "relative aspect-video border-2 border-dashed border-muted rounded-lg",
+                  "transition-colors duration-200",
+                  dragOverSlot === slot.id && "border-primary bg-primary/10",
+                  !slot.camera && "flex items-center justify-center"
+                )}
+                onDrop={(e) => handleDrop(e, slot.id)}
+                onDragOver={(e) => handleDragOver(e, slot.id)}
+                onDragLeave={handleDragLeave}
+                data-testid={`grid-slot-${slot.id}`}
+              >
+                {slot.camera ? (
+                  <div className="relative w-full h-full group">
+                    <div
+                      draggable={isEditing}
+                      onDragStart={(e) => handleSlotDragStart(e, slot.id)}
+                      className={cn(
+                        "w-full h-full",
+                        isEditing && "cursor-move"
+                      )}
+                    >
+                      <CameraTile 
+                        {...slot.camera} 
+                        onPlay={handleCameraPlay}
+                        onMaximize={handleCameraMaximize}
+                        isInGrid={true}
+                      />
+                    </div>
+                    
+                    {isEditing && (
+                      <Button
+                        size="icon"
+                        variant="destructive"
+                        className="absolute top-2 right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                        onClick={() => handleRemoveCamera(slot.id)}
+                        data-testid={`button-remove-${slot.id}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-center text-muted-foreground p-4">
+                    <Grid className="w-8 h-8 mx-auto mb-2" />
+                    <p className="text-sm">{t('cameras.dropHere')}</p>
+                  </div>
                 )}
               </div>
-            ) : (
-              <div className="text-center text-muted-foreground p-4">
-                <Grid className="w-8 h-8 mx-auto mb-2" />
-                <p className="text-sm">{t('cameras.dropHere')}</p>
-              </div>
-            )}
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
     </div>
   );
 }
