@@ -1,0 +1,298 @@
+Roadmap completo — “Vistas multi-servidor” (crear, guardar y compartir)
+
+Meta: construir un frontend tipo Frigate 0.16 que permita componer vistas con cámaras provenientes de múltiples servidores Frigate, guardarlas, compartirlas entre usuarios/roles y abrirlas en 1 clic. Todo portable con un instalador Bash.
+
+0) Principios y alcance
+
+Portabilidad: 1 comando Bash crea árbol de proyecto + .env + docker compose (frontend React + backend API + DB + opcional Keycloak + Nginx).
+
+Compatibilidad: no tocar Frigate; consumimos su API. Cada tile renderiza HLS/MP4/preview con la URL del servidor origen.
+
+Evolución: Fase 1 con SQLite (single-node) + usuarios locales; Fase 2 añade PostgreSQL + OIDC/Keycloak + compartidos avanzados.
+
+Cero vendor lock-in: todas las vistas exportables a JSON; importación idempotente.
+
+1) Arquitectura de alto nivel
+
+Frontend (React/TS): Grid editor (drag-n-drop), “View Switcher”, autosave, y reproductor HLS/MP4.
+
+Backend (Node/Fastify o Python/FastAPI):
+
+Service “Views”: CRUD de vistas, layouts, tiles, permisos.
+
+Service “Hosts”: catálogo de servidores Frigate y chequeo /api/auth.
+
+Service “Share/Links”: tokens de acceso, caducidad, permisos.
+
+DB: SQLite→PostgreSQL (migrable con Prisma/SQLAlchemy).
+
+Auth: Local (bcrypt + JWT) → OIDC/Keycloak (roles/cámaras).
+
+Nginx: TLS, compresión, cache corto para thumbnails.
+
+Opcional: Redis para sesiones y rate-limit del backend cuando escale.
+
+2) Modelo de datos (v1)
+
+Entidades clave
+
+users(id, email, hash, role)
+
+frigate_hosts(id, name, base_url, headers_json, enabled, created_by)
+
+views(id, name, owner_id, description, is_public, layout_json, created_at, updated_at)
+
+view_tiles(id, view_id, host_id, camera_name, kind, x, y, w, h, opts_json)
+
+kind: live_hls | live_jpeg | event_hls | mosaic | stat
+
+view_shares(id, view_id, grantee_type, grantee_id_or_email, perm, expires_at)
+
+perm: view | edit | admin
+
+view_tags(view_id, tag) (búsquedas rápidas)
+
+audit_logs(id, user_id, action, entity, entity_id, data_json, ts)
+
+Ejemplo layout_json
+
+{
+  "grid": {"cols": 12, "rowHeight": 100},
+  "tiles": [
+    {"tileId":"t1","x":0,"y":0,"w":6,"h":4,"kind":"live_hls",
+     "source":{"hostId":"ava","camera":"49-21_y_12"},
+     "opts":{"lowLatency":true,"showOsd":true}},
+    {"tileId":"t2","x":6,"y":0,"w":6,"h":4,"kind":"live_hls",
+     "source":{"hostId":"hel","camera":"puente_oeste"}}
+  ]
+}
+
+3) API del backend (borrador)
+
+Hosts
+
+POST /api/hosts {name, baseUrl, headers} → valida /api/auth
+
+GET /api/hosts | GET /api/hosts/:id | PATCH /api/hosts/:id | DELETE
+
+Views
+
+POST /api/views {name, layout_json, tags[]}
+
+GET /api/views?mine=1&tags=pool,street&text=
+
+GET /api/views/:id (incluye tiles)
+
+PATCH /api/views/:id (rename, layout, tags)
+
+DELETE /api/views/:id
+
+POST /api/views/:id/duplicate
+
+POST /api/views/:id/snapshot → genera imagen / JSON export
+
+GET /api/views/:id/export → JSON; POST /api/views/import
+
+Sharing
+
+POST /api/views/:id/share {type: user|email|role, target, perm, expires_at}
+
+GET /s/:token → Link público (sólo lectura).
+
+DELETE /api/views/:id/share/:shareId
+
+Búsquedas “compuestas” (opcional v2)
+
+GET /api/search/events?... → agrega multi-host (fan-out + merge)
+
+Ejemplos de uso (curl)
+
+# Crear host
+curl -XPOST http://panel/api/hosts \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Avellaneda","baseUrl":"https://ava:8971","headers":{"Cookie":"fastapi_session=..."}}'
+
+# Crear vista
+curl -XPOST http://panel/api/views \
+  -H 'Content-Type: application/json' \
+  -d @mi_vista.json
+
+# Compartir con rol "operador"
+curl -XPOST http://panel/api/views/abc123/share \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"role","target":"operador","perm":"view"}'
+
+4) Funcionalidades por fases
+Fase M0 — Fundaciones (semana 1)
+
+Repo monorepo (/frontend, /backend, /deploy).
+
+Instalador Bash install_multiview.sh: crea estructura, .env, certificados dev, docker compose up -d.
+
+Backend con health y Users (local).
+
+DB SQLite y migraciones.
+Entrega: proyecto sube y responde GET /health.
+
+Fase M1 — Hosts + Auth básica (semanas 2–3)
+
+CRUD de frigate_hosts + validación /api/auth.
+
+Probar thumbnails/live passthrough (sin proxy de video).
+
+Frontend: formulario “Agregar servidor Frigate”.
+Entrega: puedo registrar 2+ hosts y ver live por tile.
+
+Fase M2 — Vistas (editor + layout) (semanas 4–6)
+
+Modelo views/view_tiles, grid editor (drag-n-drop, resize, duplicar tile).
+
+Tipos de tile: live_hls, live_jpeg, stat inicial.
+
+Autosave + listado de vistas propias.
+Entrega: crear/abrir/editar vistas multi-host.
+
+Fase M3 — Guardado, favoritos y compartir básico (semanas 7–8)
+
+CRUD vistas completo, duplicado, tags, favoritos.
+
+Sharing v1: compartir por usuario local (view/edit).
+
+Link público con token (sólo lectura, expirable).
+Entrega: compartir una vista por link y por usuario local.
+
+Fase M4 — Roles y OIDC (semanas 9–11)
+
+Integración Keycloak/OIDC opcional.
+
+Mapa de roles → permisos (p. ej., operador:view, admin:edit).
+
+Sincronizar cámara/host visibility por rol (si tu organización lo usa).
+Entrega: usuarios OIDC pueden ver/editar según rol.
+
+Fase M5 — Búsquedas cruzadas + playlists (semanas 12–14)
+
+Endpoint /api/search/events que fan-out a todos los hosts (merge/paginado).
+
+“Playlists” de tiles (rotaciones automáticas por vista).
+
+Vista “Control Room”: grid predefinido por turno.
+Entrega: una búsqueda trae eventos de varios hosts y los abre en mosaico.
+
+Fase M6 — Sharing avanzado (semanas 15–16)
+
+Compartir a roles y emails externos (convites/one-time link).
+
+Auditoría de apertura/edición.
+Entrega: trazabilidad de quién ve/edita cada vista.
+
+Fase M7 — Hardening y performance (semanas 17–18)
+
+Caching corto de thumbnails y latest.jpg.
+
+Rate-limit por IP/usuario; protección CSRF en panel y signed URLs en links.
+
+Pruebas de carga (k6) y observability (Prometheus + Loki + Grafana).
+Entrega: panel estable con 50–100 tiles simultáneos.
+
+(Total estimado: ~18 semanas. Puede comprimirse corriendo M3/M4 en paralelo si ya tienes Keycloak.)
+
+5) UX clave (editor y consumo)
+
+Editor: barra lateral (Hosts → Cámaras), arrastrar a la grilla, cambiar tamaño, OSD, toggles (mute/latency/fit), snaplines y auto-grid.
+
+Vista: modo presentación (oculta UI), teclas rápidas (1–9 select tile, f fullscreen), rotaciones (playlists).
+
+Compartir: botón “Compartir” → modal con “usuarios/roles/link público”.
+
+6) Seguridad y permisos
+
+Capas: autenticación (local u OIDC) + autorización de acciones (ver/editar/admin) + visibilidad de hosts/cámaras (por rol/grupo).
+
+Links públicos: token firmado (JWT) con viewId, perm:view, exp.
+
+Auditoría: cada open/edit/share/export queda logueado.
+
+7) Rendimiento y resiliencia
+
+No proxiar vídeo: entregar HLS/MP4 directo del host cuando sea posible; sólo thumbnails/snapshots pasan por cache del panel (menos CPU).
+
+Prefetch: cargar metadatos de tiles al abrir la vista; lazy-load de players.
+
+Degradación: si HLS falla, fallback a latest.jpg + “clic para reintentar”.
+
+Timeouts por host + circuit breaker (evita colgar la vista por un host caído).
+
+8) Testing y calidad
+
+Unit tests (backend services, layout ops), e2e (Playwright) para editor/abrir vistas/compartir.
+
+Contratos API (OpenAPI) + client SDK generado para el frontend.
+
+Pruebas de carga: 1 vista con 25–50 tiles en LAN/WAN, medir TTFMP (primer frame reproducido).
+
+9) Despliegue y SRE
+
+install_multiview.sh:
+
+genera .env,
+
+prepara volúmenes (/data/app, /data/db),
+
+crea docker-compose.yml (backend, frontend, db, nginx),
+
+opcional Keycloak,
+
+health-check y URL final.
+
+Versionado: APP_VERSION=x.y.z, migraciones automáticas.
+
+Backups: dump programado (DB y /data/config/views/*.json).
+
+Observabilidad: métricas de latencia por host y errores de reproducción.
+
+10) Entregables por hito
+
+M1: UI “Agregar servidor”; lista de hosts con estado (OK, AUTH, DOWN).
+
+M2: Editor de vistas (drag-n-drop), guardar/abrir, JSON export.
+
+M3: Compartir por usuario + link público.
+
+M4: OIDC/roles + permisos finos.
+
+M5: Búsqueda multi-host + mosaicos/rotaciones.
+
+M6: Auditoría + compartir avanzado.
+
+M7: Benchmarks, dashboards SRE, hardening.
+
+11) Riesgos y mitigaciones
+
+HLS en redes lentas: habilitar baja latencia sólo en LAN; en WAN usar buffer.
+
+Cambios de API en hosts: capability check al registrar host; feature flags por host.
+
+Explosión de requests de thumbnails: cache de 30–60 s + debounce en UI.
+
+Permisos mal configurados: tests de regresión y auditoría obligatoria en “share”.
+
+12) Próximos pasos (acción)
+
+Aprobar este roadmap y las tecnologías (Node/Fastify + React/TS + SQLite→Postgres).
+
+Te paso M0–M2 como primer sprint: repos + instalador + CRUD hosts + editor de vistas básico.
+
+Definir nombres/roles y si ya usamos Keycloak o empezamos con local users.
+
+Confirmar fields mínimos del layout (OSD, mute, zoom, substream/main, FPS objetivo).
+
+Si te sirve, en la próxima entrega incluyo:
+
+Esquemas SQL listos (SQLite/Postgres),
+
+OpenAPI inicial (YAML),
+
+Snippet del instalador Bash (crea carpetas, .env, compose y arranca con vistas de ejemplo),
+
+Mock JSON con 2 vistas de demo (piscina + calle) armadas con cámaras reales de tus hosts.
