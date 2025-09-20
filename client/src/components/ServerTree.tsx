@@ -30,6 +30,7 @@ interface ServerTreeProps {
   hosts: Host[];
   onCameraSelect?: (hostId: string, cameraId: string) => void;
   onCameraDragStart?: (hostId: string, cameraId: string) => void;
+  onHostDoubleClick?: (hostId: string) => void; // Nueva prop para doble click
   selectedCameras?: Set<string>;
 }
 
@@ -37,6 +38,7 @@ export default function ServerTree({
   hosts,
   onCameraSelect,
   onCameraDragStart,
+  onHostDoubleClick,
   selectedCameras = new Set(),
 }: ServerTreeProps) {
   // Initialize with first host if available
@@ -66,6 +68,11 @@ export default function ServerTree({
     onCameraDragStart?.(hostId, cameraId);
   };
 
+  const handleHostDoubleClick = (hostId: string) => {
+    console.log('Host double clicked:', hostId);
+    onHostDoubleClick?.(hostId);
+  };
+
   return (
     <div className="space-y-1" data-testid="server-tree">
       {hosts.map((host) => {
@@ -79,6 +86,10 @@ export default function ServerTree({
               variant="ghost"
               className="w-full justify-start px-2 py-2 h-auto"
               onClick={() => toggleHost(host.id)}
+              onDoubleClick={() => {
+                console.log('Host double-clicked:', host.id);
+                onHostDoubleClick?.(host.id);
+              }}
               data-testid={`host-toggle-${host.id}`}
             >
               <div className="flex items-center gap-2 flex-1">

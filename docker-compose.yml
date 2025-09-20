@@ -1,11 +1,11 @@
 services:
-  # RTSP Proxy Server (Python) - Usando imagen simplificada
+  # RTSP Proxy Server (Python) - Using new port 9701
   rtsp-proxy:
     image: python:3.11-slim
     ports:
-      - "5001:5001"
+      - "9701:9701"
     environment:
-      - FRIGATE_URL=http://host.docker.internal:5000
+      - FRIGATE_URL=http://host.docker.internal:9700
       - FLASK_ENV=development
     volumes:
       - ./server/rtsp_proxy.py:/app/rtsp_proxy.py
@@ -14,40 +14,46 @@ services:
     working_dir: /app
     command: >
       sh -c "
-        apt-get update && apt-get install -y ffmpeg libglib2.0-0 libsm6 libxext6 &&
+        apt-get update && apt-get install -y curl &&
+        apt-get install -y ffmpeg libglib2.0-0 libsm6 libxext6 &&
         pip install -r requirements.txt &&
-        python rtsp_proxy.py --host 0.0.0.0 --port 5001
+        python rtsp_proxy.py --host 0.0.0.0 --port 9701 --max-streams 128
       "
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9701/api/rtsp/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - exavms-network
     restart: unless-stopped
 
-  # API Server (Node.js) - Usando imagen simplificada
+  # API Server (Node.js) - Using new port 9700
   api:
     image: node:20-alpine
     ports:
-      - "5000:5000"
+      - "9700:9700"
     environment:
-      - NODE_ENV=production
+      - NODE_ENV=development
+      - PORT=9700
       - SESSION_SECRET=exavms-production-secret-key-change-this
       - DATABASE_URL=/app/data/exavms.db
-      - RTSP_PROXY_URL=http://rtsp-proxy:5001
+      - RTSP_PROXY_URL=http://rtsp-proxy:9701
     volumes:
       - ./server:/app/server
       - ./shared:/app/shared
+      - ./client:/app/client
       - ./package.json:/app/package.json
       - ./package-lock.json:/app/package-lock.json
+      - ./tsconfig.json:/app/tsconfig.json
+      - ./vite.config.ts:/app/vite.config.ts
       - db_data:/app/data
     working_dir: /app
-    command: >
-      sh -c "
-        apk add --no-cache python3 py3-pip make g++ sqlite-dev &&
-        npm ci --only=production &&
-        mkdir -p /app/data &&
-        node server/index.js
-      "
+    command: ["sh", "-c", "npm ci --include=dev && mkdir -p /app/data && npx tsx server/index.ts"]
     depends_on:
-      - rtsp-proxy
+      rtsp-proxy:
+        condition: service_healthy
     networks:
       - exavms-network
     restart: unless-stopped

@@ -20,11 +20,13 @@ interface Camera {
   fullscreenStreamUrl?: string;
   fullscreenHlsUrl?: string;
   hasMultipleStreams?: boolean;
+  autoPlay?: boolean; // Nueva propiedad para recordar estado de reproducción
 }
 
 interface GridSlot {
   id: string;
   camera?: Camera;
+  autoPlay?: boolean; // Estado de reproducción para esta posición
 }
 
 interface DragDropGridProps {
@@ -88,12 +90,40 @@ export default function DragDropGrid({
 
   const [gridSlots, setGridSlots] = useState<GridSlot[]>(() => {
     const size = getGridSize(layout);
-    const slots: GridSlot[] = [];
     
+    // Intentar cargar estado guardado
+    const savedState = localStorage.getItem(`view-${title}`);
+    if (savedState) {
+      try {
+        const viewState = JSON.parse(savedState);
+        const savedSlots = viewState.gridSlots || [];
+        
+        const slots: GridSlot[] = [];
+        for (let i = 0; i < size; i++) {
+          const savedSlot = savedSlots.find((s: any) => s.id === `slot-${i}`);
+          const camera = savedSlot?.cameraId && savedSlot?.hostId 
+            ? cameras.find(c => c.id === savedSlot.cameraId && c.hostId === savedSlot.hostId)
+            : cameras[i];
+            
+          slots.push({
+            id: `slot-${i}`,
+            camera: camera || undefined,
+            autoPlay: savedSlot?.autoPlay ?? (camera ? true : undefined),
+          });
+        }
+        return slots;
+      } catch (error) {
+        console.warn('Error loading saved view state:', error);
+      }
+    }
+    
+    // Inicialización por defecto
+    const slots: GridSlot[] = [];
     for (let i = 0; i < size; i++) {
       slots.push({
         id: `slot-${i}`,
         camera: cameras[i] || undefined,
+        autoPlay: cameras[i] ? true : undefined,
       });
     }
     
@@ -119,6 +149,7 @@ export default function DragDropGrid({
       newSlots.push({
         id: `slot-${i}`,
         camera: gridSlots[i]?.camera || undefined,
+        autoPlay: gridSlots[i]?.autoPlay,
       });
     }
     
@@ -154,7 +185,7 @@ export default function DragDropGrid({
             // Add camera to target slot
             return clearedSlots.map(slot => 
               slot.id === slotId 
-                ? { ...slot, camera }
+                ? { ...slot, camera, autoPlay: true }
                 : slot
             );
           });
@@ -217,7 +248,21 @@ export default function DragDropGrid({
   };
 
   const handleSave = () => {
-    console.log('Saving view:', title, gridSlots);
+    // Guardar el estado de autoPlay de cada slot
+    const viewState = {
+      title,
+      layout,
+      gridSlots: gridSlots.map(slot => ({
+        id: slot.id,
+        cameraId: slot.camera?.id,
+        hostId: slot.camera?.hostId,
+        autoPlay: slot.autoPlay
+      }))
+    };
+    
+    localStorage.setItem(`view-${title}`, JSON.stringify(viewState));
+    console.log('View saved:', viewState);
+    
     onSave?.();
     setIsEditing(false);
   };
@@ -328,6 +373,7 @@ export default function DragDropGrid({
                       >
                         <CameraTile 
                           {...slot.camera} 
+                          autoPlay={slot.autoPlay}
                           onPlay={handleCameraPlay}
                           onMaximize={handleCameraMaximize}
                           isInGrid={true}
@@ -480,6 +526,7 @@ export default function DragDropGrid({
                     >
                       <CameraTile 
                         {...slot.camera} 
+                        autoPlay={slot.autoPlay}
                         onPlay={handleCameraPlay}
                         onMaximize={handleCameraMaximize}
                         isInGrid={true}

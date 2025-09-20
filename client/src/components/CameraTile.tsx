@@ -74,9 +74,15 @@ export default function CameraTile({
   hasMultipleStreams = false,
   useRTSP = true, // Por defecto usar RTSP
 }: CameraTileProps) {
-  // Select appropriate streams based on maximization state
-  const currentStreamUrl = isMaximized && fullscreenStreamUrl ? fullscreenStreamUrl : streamUrl;
-  const currentHlsUrl = isMaximized && fullscreenHlsUrl ? fullscreenHlsUrl : hlsUrl;
+  const [currentStreamType, setCurrentStreamType] = useState<'main' | 'sub'>('sub');
+
+  // Select appropriate streams based on maximization state and stream type
+  const currentStreamUrl = isMaximized 
+    ? (fullscreenStreamUrl || streamUrl)
+    : (currentStreamType === 'main' && fullscreenStreamUrl ? fullscreenStreamUrl : streamUrl);
+  const currentHlsUrl = isMaximized 
+    ? (fullscreenHlsUrl || hlsUrl)
+    : (currentStreamType === 'main' && fullscreenHlsUrl ? fullscreenHlsUrl : hlsUrl);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(muted);
@@ -356,6 +362,11 @@ export default function CameraTile({
     handleSettings();
   };
 
+  const handleStreamTypeChange = (streamType: 'main' | 'sub') => {
+    setCurrentStreamType(streamType);
+    console.log('Stream type changed to:', streamType, 'for camera:', cameraName);
+  };
+
   return (
     <Card
       className={cn(
@@ -407,10 +418,15 @@ export default function CameraTile({
               <RTSPPlayer
                 cameraName={cameraName}
                 className="w-full h-full"
-                autoPlay={isPlaying}
+                autoPlay={isMaximized ? true : autoPlay}
                 showControls={showControls}
                 onMaximize={handleRTSPMaximize}
                 onSettings={handleRTSPSettings}
+                isMaximized={isMaximized}
+                hasMultipleStreams={hasMultipleStreams}
+                streamUrl={currentStreamUrl}
+                hlsUrl={currentHlsUrl}
+                onStreamTypeChange={handleStreamTypeChange}
               />
             )}
 
@@ -489,11 +505,6 @@ export default function CameraTile({
           <Badge variant="secondary" className="text-xs bg-green-500/80 text-white">
             <Wifi className="w-3 h-3 mr-1" />
             HLS LIVE
-          </Badge>
-        )}
-        {useRTSP && (
-          <Badge variant="secondary" className="text-xs bg-blue-500/80 text-white">
-            RTSP
           </Badge>
         )}
       </div>

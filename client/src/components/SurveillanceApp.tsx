@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { ThemeProvider } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -44,6 +44,7 @@ import { I18nProvider, useI18n } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { getAllCameras, Hosts as HostsAPI } from "@/lib/api";
 import type { Host } from "@shared/schema";
+import SystemStatusIndicator from "./SystemStatusIndicator";
 
 const mockViews = [
   { id: '1', name: 'Security Overview', cameraCount: 4, isPublic: false },
@@ -229,6 +230,25 @@ function SurveillanceAppContent() {
     setIsGridFullscreen(!isGridFullscreen);
   };
 
+  const handleHostDoubleClick = useCallback((hostId: string) => {
+    console.log('Host double-clicked, adding all cameras:', hostId);
+    
+    // Obtener todas las cámaras del host
+    const hostCameras = cameras.filter(camera => camera.hostId === hostId);
+    
+    // Agregar todas las cámaras del host a la selección
+    const newSelected = new Set(selectedCameras);
+    hostCameras.forEach(camera => {
+      const cameraKey = `${hostId}-${camera.id}`;
+      newSelected.add(cameraKey);
+    });
+    
+    setSelectedCameras(newSelected);
+    
+    // Mostrar mensaje de confirmación
+    console.log(`Added ${hostCameras.length} cameras from host ${hostId} to selection`);
+  }, [cameras, selectedCameras]);
+
   return (
     <ThemeProvider attribute="class" defaultTheme="dark">
       <SidebarProvider style={sidebarStyle as React.CSSProperties}>
@@ -342,6 +362,7 @@ function SurveillanceAppContent() {
                       }
                       setSelectedCameras(newSelected);
                     }}
+                    onHostDoubleClick={handleHostDoubleClick}
                   />
                 </SidebarGroupContent>
               </SidebarGroup>
@@ -357,6 +378,7 @@ function SurveillanceAppContent() {
               </div>
               
               <div className="flex items-center gap-2">
+                <SystemStatusIndicator />
                 <div className="flex items-center gap-2 text-sm">
                   <User className="w-4 h-4" />
                   <span>{user?.username}</span>
@@ -396,8 +418,8 @@ function SurveillanceAppContent() {
 
       {/* Maximized Camera Modal */}
       {maximizedCamera && (
-        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center">
-          <div className="relative w-full h-full max-w-7xl max-h-screen p-4">
+        <div className="fixed inset-0 z-50 bg-black">
+          <div className="relative w-full h-full">
             <Button
               variant="outline"
               size="icon"

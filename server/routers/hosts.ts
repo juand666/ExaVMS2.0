@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { Readable } from "stream";
 import { db } from "../db";
+import { requireAuth, requireAdmin } from "../middleware";
 import { hosts } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { insertHostSchema, updateHostSchema } from "@shared/schema";
-import { requireAuth, requireAdmin } from "../middleware";
 
 const router = Router();
 

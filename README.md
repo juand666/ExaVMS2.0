@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # ExaVMS 2.0 - Unified Frontend for Multiple Frigate Servers
 
 A comprehensive surveillance management system that serves as a unified frontend for multiple Frigate NVR servers, providing centralized camera monitoring, event management, and recording search capabilities.
@@ -225,3 +226,6 @@ Edit `docker-compose.yml` to change exposed ports if needed.
 ## License
 
 MIT
+=======
+# test
+>>>>>>> 29de7b82829a438bec1a22d7eea081145e3b73e1

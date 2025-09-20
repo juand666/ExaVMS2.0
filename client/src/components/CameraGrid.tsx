@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -40,6 +40,54 @@ export default function CameraGrid({
 }: CameraGridProps) {
   const [layout, setLayout] = useState<GridLayout>("2x2");
   const [isEditing, setIsEditing] = useState(false);
+  const [visibleCameras, setVisibleCameras] = useState<Set<string>>(new Set());
+  const containerRef = useRef<HTMLDivElement>(null);
+  
+  // Configuración de lazy loading
+  const LAZY_LOAD_THRESHOLD = 10; // Número de cámaras a renderizar inicialmente
+  const INTERSECTION_MARGIN = "50px"; // Margen para Intersection Observer
+  
+  // Determinar qué cámaras renderizar inicialmente
+  const initialCameras = useMemo(() => {
+    return cameras.slice(0, LAZY_LOAD_THRESHOLD);
+  }, [cameras]);
+  
+  // Cameras que se renderizan (iniciales + visibles por Intersection Observer)
+  const camerasToRender = useMemo(() => {
+    const visibleIds = Array.from(visibleCameras);
+    const initialIds = initialCameras.map(c => c.id);
+    const allIds = new Set([...initialIds, ...visibleIds]);
+    return cameras.filter(c => allIds.has(c.id));
+  }, [cameras, initialCameras, visibleCameras]);
+
+  // Intersection Observer para lazy loading
+  useEffect(() => {
+    if (!containerRef.current || cameras.length <= LAZY_LOAD_THRESHOLD) return;
+    
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const cameraId = entry.target.getAttribute('data-camera-id');
+            if (cameraId) {
+              setVisibleCameras(prev => new Set([...Array.from(prev), cameraId]));
+            }
+          }
+        });
+      },
+      {
+        root: containerRef.current,
+        rootMargin: INTERSECTION_MARGIN,
+        threshold: 0.1
+      }
+    );
+
+    // Observar placeholders de cámaras no renderizadas
+    const placeholders = containerRef.current.querySelectorAll('[data-camera-placeholder]');
+    placeholders.forEach(placeholder => observer.observe(placeholder));
+
+    return () => observer.disconnect();
+  }, [cameras, LAZY_LOAD_THRESHOLD]);
 
   const getGridCols = useCallback((layout: GridLayout) => {
     switch (layout) {
@@ -76,6 +124,11 @@ export default function CameraGrid({
         <div className="flex items-center gap-3">
           <h2 className="text-xl font-semibold">{title}</h2>
           <Badge variant="outline">{cameras.length} cameras</Badge>
+          {camerasToRender.length < cameras.length && (
+            <Badge variant="secondary">
+              {camerasToRender.length} rendered
+            </Badge>
+          )}
         </div>
         
         <div className="flex items-center gap-2">
@@ -145,12 +198,14 @@ export default function CameraGrid({
       {/* Camera Grid */}
       {cameras.length > 0 ? (
         <div 
+          ref={containerRef}
           className={cn(
             "grid gap-4",
             getGridCols(layout)
           )}
         >
-          {cameras.map((camera) => (
+          {/* Renderizar cámaras visibles */}
+          {camerasToRender.map((camera) => (
             <CameraTile
               key={camera.id}
               {...camera}
@@ -158,6 +213,22 @@ export default function CameraGrid({
               useRTSP={true}
               autoPlay={true}
             />
+          ))}
+          
+          {/* Placeholders para lazy loading */}
+          {cameras.slice(camerasToRender.length).map((camera) => (
+            <div
+              key={`placeholder-${camera.id}`}
+              data-camera-id={camera.id}
+              data-camera-placeholder
+              className="aspect-video bg-muted rounded-lg flex items-center justify-center"
+              style={{ minHeight: '240px' }}
+            >
+              <div className="text-center text-muted-foreground">
+                <Grid className="w-8 h-8 mx-auto mb-2" />
+                <p className="text-sm">Loading camera...</p>
+              </div>
+            </div>
           ))}
         </div>
       ) : (
