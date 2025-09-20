@@ -96,6 +96,33 @@ export const translations = {
     'admin.language': 'Language',
     'admin.english': 'English',
     'admin.spanish': 'Spanish',
+    'admin.createUser': 'Create User',
+    'admin.editUser': 'Edit User',
+    'admin.deleteUser': 'Delete User',
+    'admin.createGroup': 'Create Group',
+    'admin.editGroup': 'Edit Group',
+    'admin.deleteGroup': 'Delete Group',
+    'admin.assignGroups': 'Assign Groups',
+    'admin.managePermissions': 'Manage Permissions',
+    
+    // User Form
+    'user.username': 'Username',
+    'user.email': 'Email',
+    'user.firstName': 'First Name',
+    'user.lastName': 'Last Name',
+    'user.password': 'Password',
+    'user.confirmPassword': 'Confirm Password',
+    'user.isAdmin': 'Administrator',
+    'user.isActive': 'Active',
+    'user.lastLogin': 'Last Login',
+    'user.createdAt': 'Created',
+    
+    // Group Form  
+    'group.name': 'Group Name',
+    'group.description': 'Description',
+    'group.isActive': 'Active',
+    'group.members': 'Members',
+    'group.permissions': 'Camera Permissions',
   },
   es: {
     // Header
@@ -192,6 +219,33 @@ export const translations = {
     'admin.language': 'Idioma',
     'admin.english': 'Inglés',
     'admin.spanish': 'Español',
+    'admin.createUser': 'Crear Usuario',
+    'admin.editUser': 'Editar Usuario',
+    'admin.deleteUser': 'Eliminar Usuario',
+    'admin.createGroup': 'Crear Grupo',
+    'admin.editGroup': 'Editar Grupo',
+    'admin.deleteGroup': 'Eliminar Grupo',
+    'admin.assignGroups': 'Asignar Grupos',
+    'admin.managePermissions': 'Gestionar Permisos',
+    
+    // User Form
+    'user.username': 'Nombre de Usuario',
+    'user.email': 'Correo Electrónico',
+    'user.firstName': 'Nombre',
+    'user.lastName': 'Apellido',
+    'user.password': 'Contraseña',
+    'user.confirmPassword': 'Confirmar Contraseña',
+    'user.isAdmin': 'Administrador',
+    'user.isActive': 'Activo',
+    'user.lastLogin': 'Último Acceso',
+    'user.createdAt': 'Creado',
+    
+    // Group Form  
+    'group.name': 'Nombre del Grupo',
+    'group.description': 'Descripción',
+    'group.isActive': 'Activo',
+    'group.members': 'Miembros',
+    'group.permissions': 'Permisos de Cámaras',
   }
 } as const;
 

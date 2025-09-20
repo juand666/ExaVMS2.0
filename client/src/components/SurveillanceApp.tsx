@@ -31,6 +31,7 @@ import ThemeToggle from "./ThemeToggle";
 import LanguageToggle from "./LanguageToggle";
 import StatusIndicator from "./StatusIndicator";
 import ServerTree from "./ServerTree";
+import AdminSettings from "./AdminSettings";
 import { I18nProvider, useI18n } from "@/contexts/I18nContext";
 
 //todo: remove mock functionality
@@ -107,6 +108,7 @@ function SurveillanceAppContent() {
   const [showAddHostDialog, setShowAddHostDialog] = useState(false);
   const [selectedCameras, setSelectedCameras] = useState<Set<string>>(new Set());
   const [isGridEditing, setIsGridEditing] = useState(false);
+  const [showAdminSettings, setShowAdminSettings] = useState(false);
   
   const onlineHosts = mockHosts.filter(h => h.status === 'online').length;
   const totalCameras = mockHosts.reduce((sum, h) => sum + h.cameraCount, 0);
@@ -283,6 +285,15 @@ function SurveillanceAppContent() {
                         </Badge>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton 
+                        onClick={() => setShowAdminSettings(true)}
+                        data-testid="nav-settings"
+                      >
+                        <Settings className="w-4 h-4" />
+                        <span>{t('admin.settings')}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
                   </SidebarMenu>
                 </SidebarGroupContent>
               </SidebarGroup>
@@ -348,7 +359,11 @@ function SurveillanceAppContent() {
             
             {/* Main Content */}
             <main className="flex-1 overflow-auto p-6">
-              {renderMainContent()}
+              {showAdminSettings ? (
+                <AdminSettings onClose={() => setShowAdminSettings(false)} />
+              ) : (
+                renderMainContent()
+              )}
             </main>
           </div>
         </div>
