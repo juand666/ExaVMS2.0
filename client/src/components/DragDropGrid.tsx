@@ -1,0 +1,336 @@
+import { useState, useCallback } from "react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Grid, Plus, Save, Share, X } from "lucide-react";
+import CameraTile from "./CameraTile";
+import { cn } from "@/lib/utils";
+
+interface Camera {
+  id: string;
+  hostId: string;
+  hostName: string;
+  cameraName: string;
+  status: "online" | "offline" | "loading" | "error";
+  kind: "live_hls" | "live_jpeg" | "event_hls" | "mosaic";
+}
+
+interface GridSlot {
+  id: string;
+  camera?: Camera;
+}
+
+interface DragDropGridProps {
+  cameras: Camera[];
+  title?: string;
+  editable?: boolean;
+  isEditing?: boolean;
+  onEditingChange?: (editing: boolean) => void;
+  onSave?: () => void;
+  onShare?: () => void;
+  onAddCamera?: () => void;
+  onCameraRemove?: (cameraId: string) => void;
+}
+
+type GridLayout = "1x1" | "2x2" | "3x3" | "4x4";
+
+export default function DragDropGrid({
+  cameras,
+  title = "Camera View",
+  editable = false,
+  isEditing: externalIsEditing,
+  onEditingChange,
+  onSave,
+  onShare,
+  onAddCamera,
+  onCameraRemove,
+}: DragDropGridProps) {
+  const [layout, setLayout] = useState<GridLayout>("2x2");
+  const [internalIsEditing, setInternalIsEditing] = useState(false);
+  const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
+  
+  // Use external editing state if provided, otherwise use internal
+  const isEditing = externalIsEditing !== undefined ? externalIsEditing : internalIsEditing;
+  const setIsEditing = onEditingChange || setInternalIsEditing;
+  
+  // Initialize grid slots based on layout
+  const getGridSize = (layout: GridLayout): number => {
+    switch (layout) {
+      case "1x1": return 1;
+      case "2x2": return 4;
+      case "3x3": return 9;
+      case "4x4": return 16;
+      default: return 4;
+    }
+  };
+
+  const [gridSlots, setGridSlots] = useState<GridSlot[]>(() => {
+    const size = getGridSize(layout);
+    const slots: GridSlot[] = [];
+    
+    for (let i = 0; i < size; i++) {
+      slots.push({
+        id: `slot-${i}`,
+        camera: cameras[i] || undefined,
+      });
+    }
+    
+    return slots;
+  });
+
+  const getGridCols = useCallback((layout: GridLayout) => {
+    switch (layout) {
+      case "1x1": return "grid-cols-1";
+      case "2x2": return "grid-cols-2";
+      case "3x3": return "grid-cols-3";
+      case "4x4": return "grid-cols-4";
+      default: return "grid-cols-2";
+    }
+  }, []);
+
+  const handleLayoutChange = (newLayout: GridLayout) => {
+    setLayout(newLayout);
+    const newSize = getGridSize(newLayout);
+    const newSlots: GridSlot[] = [];
+    
+    for (let i = 0; i < newSize; i++) {
+      newSlots.push({
+        id: `slot-${i}`,
+        camera: gridSlots[i]?.camera || undefined,
+      });
+    }
+    
+    setGridSlots(newSlots);
+  };
+
+  const handleDrop = (e: React.DragEvent, slotId: string) => {
+    e.preventDefault();
+    setDragOverSlot(null);
+    
+    try {
+      const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+      
+      if (data.type === 'camera') {
+        // Only allow drops in editing mode
+        if (!isEditing) {
+          console.log('Drop ignored: not in editing mode');
+          return;
+        }
+        
+        // Find the camera from the available cameras list
+        const camera = cameras.find(c => c.id === data.cameraId && c.hostId === data.hostId);
+        
+        if (camera) {
+          setGridSlots(prev => {
+            // Remove camera from any existing slot (deduplication)
+            const clearedSlots = prev.map(slot => 
+              slot.camera?.id === camera.id && slot.camera?.hostId === camera.hostId
+                ? { ...slot, camera: undefined }
+                : slot
+            );
+            
+            // Add camera to target slot
+            return clearedSlots.map(slot => 
+              slot.id === slotId 
+                ? { ...slot, camera }
+                : slot
+            );
+          });
+          
+          console.log('Camera dropped to slot:', slotId, camera);
+        } else {
+          console.error('Camera not found:', data.cameraId, data.hostId);
+        }
+      } else if (data.type === 'reorder') {
+        // Only allow reordering in editing mode
+        if (!isEditing) {
+          console.log('Reorder ignored: not in editing mode');
+          return;
+        }
+        
+        // Handle reordering within grid
+        const sourceSlotId = data.slotId;
+        const sourceSlot = gridSlots.find(s => s.id === sourceSlotId);
+        const targetSlot = gridSlots.find(s => s.id === slotId);
+        
+        if (sourceSlot && targetSlot) {
+          setGridSlots(prev => prev.map(slot => {
+            if (slot.id === sourceSlotId) {
+              return { ...slot, camera: targetSlot.camera };
+            }
+            if (slot.id === slotId) {
+              return { ...slot, camera: sourceSlot.camera };
+            }
+            return slot;
+          }));
+          
+          console.log('Cameras reordered:', sourceSlotId, '->', slotId);
+        }
+      }
+    } catch (error) {
+      console.error('Error handling drop:', error);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent, slotId: string) => {
+    e.preventDefault();
+    setDragOverSlot(slotId);
+  };
+
+  const handleDragLeave = () => {
+    setDragOverSlot(null);
+  };
+
+  const handleSlotDragStart = (e: React.DragEvent, slotId: string) => {
+    e.dataTransfer.setData('text/plain', JSON.stringify({ slotId, type: 'reorder' }));
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleRemoveCamera = (slotId: string) => {
+    setGridSlots(prev => prev.map(slot => 
+      slot.id === slotId 
+        ? { ...slot, camera: undefined }
+        : slot
+    ));
+  };
+
+  const handleSave = () => {
+    console.log('Saving view:', title, gridSlots);
+    onSave?.();
+    setIsEditing(false);
+  };
+
+  const layoutOptions: GridLayout[] = ["1x1", "2x2", "3x3", "4x4"];
+  const activeCameras = gridSlots.filter(slot => slot.camera).length;
+
+  return (
+    <div className="space-y-4" data-testid="drag-drop-grid">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <h2 className="text-xl font-semibold">{title}</h2>
+          <Badge variant="outline">{activeCameras}/{gridSlots.length} slots</Badge>
+        </div>
+        
+        <div className="flex items-center gap-2">
+          {/* Layout selector */}
+          <div className="flex items-center gap-1 p-1 border rounded-md">
+            {layoutOptions.map((option) => (
+              <Button
+                key={option}
+                size="sm"
+                variant={layout === option ? "default" : "ghost"}
+                onClick={() => handleLayoutChange(option)}
+                className="h-8 px-2"
+                data-testid={`button-layout-${option}`}
+              >
+                <Grid className="w-3 h-3 mr-1" />
+                {option}
+              </Button>
+            ))}
+          </div>
+          
+          {editable && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={onAddCamera}
+                data-testid="button-add-camera"
+              >
+                <Plus className="w-4 h-4 mr-1" />
+                Add Camera
+              </Button>
+              
+              {isEditing ? (
+                <Button
+                  size="sm"
+                  onClick={handleSave}
+                  data-testid="button-save-view"
+                >
+                  <Save className="w-4 h-4 mr-1" />
+                  Save
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setIsEditing(true)}
+                  data-testid="button-edit-view"
+                >
+                  Edit
+                </Button>
+              )}
+              
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={onShare}
+                data-testid="button-share-view"
+              >
+                <Share className="w-4 h-4 mr-1" />
+                Share
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+      
+      {/* Camera Grid */}
+      <div 
+        className={cn(
+          "grid gap-4",
+          getGridCols(layout)
+        )}
+      >
+        {gridSlots.map((slot) => (
+          <div
+            key={slot.id}
+            className={cn(
+              "relative aspect-video border-2 border-dashed border-muted rounded-lg",
+              "transition-colors duration-200",
+              dragOverSlot === slot.id && "border-primary bg-primary/10",
+              !slot.camera && "flex items-center justify-center"
+            )}
+            onDrop={(e) => handleDrop(e, slot.id)}
+            onDragOver={(e) => handleDragOver(e, slot.id)}
+            onDragLeave={handleDragLeave}
+            data-testid={`grid-slot-${slot.id}`}
+          >
+            {slot.camera ? (
+              <div className="relative w-full h-full group">
+                <div
+                  draggable={isEditing}
+                  onDragStart={(e) => handleSlotDragStart(e, slot.id)}
+                  className={cn(
+                    "w-full h-full",
+                    isEditing && "cursor-move"
+                  )}
+                >
+                  <CameraTile {...slot.camera} />
+                </div>
+                
+                {isEditing && (
+                  <Button
+                    size="icon"
+                    variant="destructive"
+                    className="absolute top-2 right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                    onClick={() => handleRemoveCamera(slot.id)}
+                    data-testid={`button-remove-${slot.id}`}
+                  >
+                    <X className="w-3 h-3" />
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="text-center text-muted-foreground p-4">
+                <Grid className="w-8 h-8 mx-auto mb-2" />
+                <p className="text-sm">Drop camera here</p>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

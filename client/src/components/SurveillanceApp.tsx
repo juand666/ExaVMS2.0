@@ -25,9 +25,11 @@ import {
 } from "lucide-react";
 import HostCard from "./HostCard";
 import CameraGrid from "./CameraGrid";
+import DragDropGrid from "./DragDropGrid";
 import AddHostDialog from "./AddHostDialog";
 import ThemeToggle from "./ThemeToggle";
 import StatusIndicator from "./StatusIndicator";
+import ServerTree from "./ServerTree";
 
 //todo: remove mock functionality
 const mockHosts = [
@@ -37,6 +39,12 @@ const mockHosts = [
     baseUrl: 'https://ava:8971',
     status: 'online' as const,
     cameraCount: 12,
+    cameras: [
+      { id: 'cam1', name: 'Front Door', status: 'online' as const, kind: 'live_hls' as const },
+      { id: 'cam2', name: 'Parking Lot', status: 'online' as const, kind: 'live_jpeg' as const },
+      { id: 'cam3', name: 'Reception', status: 'loading' as const, kind: 'live_hls' as const },
+      { id: 'cam4', name: 'Emergency Exit', status: 'online' as const, kind: 'event_hls' as const },
+    ],
   },
   {
     id: 'hel',
@@ -45,6 +53,12 @@ const mockHosts = [
     status: 'warning' as const,
     cameraCount: 8,
     lastSeen: '2 minutes ago',
+    cameras: [
+      { id: 'cam5', name: 'Back Yard', status: 'loading' as const, kind: 'live_hls' as const },
+      { id: 'cam6', name: 'Side Gate', status: 'error' as const, kind: 'live_hls' as const },
+      { id: 'cam7', name: 'Warehouse', status: 'online' as const, kind: 'live_jpeg' as const },
+      { id: 'cam8', name: 'Loading Dock', status: 'offline' as const, kind: 'mosaic' as const },
+    ],
   },
   {
     id: 'off',
@@ -53,43 +67,29 @@ const mockHosts = [
     status: 'offline' as const,
     cameraCount: 0,
     lastSeen: '1 hour ago',
+    cameras: [],
   },
 ];
 
-const mockCameras = [
-  {
-    id: 'cam1',
-    hostId: 'ava',
-    hostName: 'Avellaneda',
-    cameraName: 'Front Door',
-    status: 'online' as const,
-    kind: 'live_hls' as const,
-  },
-  {
-    id: 'cam2',
-    hostId: 'ava',
-    hostName: 'Avellaneda',
-    cameraName: 'Parking Lot',
-    status: 'online' as const,
-    kind: 'live_jpeg' as const,
-  },
-  {
-    id: 'cam3',
-    hostId: 'hel',
-    hostName: 'Helios',
-    cameraName: 'Back Yard',
-    status: 'loading' as const,
-    kind: 'live_hls' as const,
-  },
-  {
-    id: 'cam4',
-    hostId: 'hel',
-    hostName: 'Helios',
-    cameraName: 'Side Gate',
-    status: 'error' as const,
-    kind: 'live_hls' as const,
-  },
-];
+// Generate unified camera list from hosts
+const getAllCameras = () => {
+  const cameras: any[] = [];
+  mockHosts.forEach(host => {
+    host.cameras.forEach(camera => {
+      cameras.push({
+        id: camera.id,
+        hostId: host.id,
+        hostName: host.name,
+        cameraName: camera.name,
+        status: camera.status,
+        kind: camera.kind,
+      });
+    });
+  });
+  return cameras;
+};
+
+const mockCameras = getAllCameras();
 
 const mockViews = [
   { id: '1', name: 'Security Overview', cameraCount: 4, isPublic: false },
@@ -102,6 +102,8 @@ type ViewType = "dashboard" | "hosts" | "cameras" | "views";
 export default function SurveillanceApp() {
   const [currentView, setCurrentView] = useState<ViewType>("dashboard");
   const [showAddHostDialog, setShowAddHostDialog] = useState(false);
+  const [selectedCameras, setSelectedCameras] = useState<Set<string>>(new Set());
+  const [isGridEditing, setIsGridEditing] = useState(false);
   
   const onlineHosts = mockHosts.filter(h => h.status === 'online').length;
   const totalCameras = mockHosts.reduce((sum, h) => sum + h.cameraCount, 0);
@@ -207,11 +209,16 @@ export default function SurveillanceApp() {
               </div>
             </div>
             
-            {/* Main Camera Grid */}
-            <CameraGrid 
+            {/* Main Camera Grid with Drag & Drop */}
+            <DragDropGrid 
               cameras={mockCameras} 
               title="Live Surveillance" 
               editable={true}
+              isEditing={isGridEditing}
+              onEditingChange={setIsGridEditing}
+              onSave={() => console.log('View saved')}
+              onShare={() => console.log('View shared')}
+              onAddCamera={() => console.log('Add camera')}
             />
           </div>
         );
@@ -277,18 +284,25 @@ export default function SurveillanceApp() {
                 </SidebarGroupContent>
               </SidebarGroup>
               
-              {/* Host Status List */}
+              {/* Server Tree */}
               <SidebarGroup>
-                <SidebarGroupLabel>Server Status</SidebarGroupLabel>
+                <SidebarGroupLabel>Servers & Cameras</SidebarGroupLabel>
                 <SidebarGroupContent>
-                  <div className="space-y-2 px-2">
-                    {mockHosts.map((host) => (
-                      <div key={host.id} className="flex items-center justify-between text-sm">
-                        <span className="truncate">{host.name}</span>
-                        <StatusIndicator status={host.status} />
-                      </div>
-                    ))}
-                  </div>
+                  <ServerTree
+                    hosts={mockHosts}
+                    selectedCameras={selectedCameras}
+                    onCameraSelect={(hostId, cameraId) => {
+                      const key = `${hostId}-${cameraId}`;
+                      const newSelected = new Set(selectedCameras);
+                      if (newSelected.has(key)) {
+                        newSelected.delete(key);
+                      } else {
+                        newSelected.add(key);
+                      }
+                      setSelectedCameras(newSelected);
+                    }}
+                    onCameraDragStart={(hostId, cameraId) => console.log('Camera drag started:', hostId, cameraId)}
+                  />
                 </SidebarGroupContent>
               </SidebarGroup>
             </SidebarContent>

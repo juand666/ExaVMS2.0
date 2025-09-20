@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-type StatusType = "online" | "offline" | "warning" | "error";
+type StatusType = "online" | "offline" | "warning" | "error" | "loading";
 
 interface StatusIndicatorProps {
   status: StatusType;
@@ -29,6 +29,11 @@ const statusConfig = {
     color: "bg-red-500",
     label: "Error",
     pulse: false,
+  },
+  loading: {
+    color: "bg-blue-500",
+    label: "Loading",
+    pulse: true,
   },
 };
 
