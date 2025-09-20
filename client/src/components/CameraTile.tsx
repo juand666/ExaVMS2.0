@@ -13,6 +13,7 @@ import {
 import { useState } from "react";
 import StatusIndicator from "./StatusIndicator";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/contexts/I18nContext";
 
 interface CameraTileProps {
   id: string;
@@ -50,6 +51,7 @@ export default function CameraTile({
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(muted);
   const [showControls, setShowControls] = useState(false);
+  const { t } = useI18n();
 
   const handlePlay = () => {
     console.log('Play camera:', cameraName);
@@ -101,7 +103,7 @@ export default function CameraTile({
         
         {status === "error" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center text-white">
-            <p className="text-sm mb-2">Connection Error</p>
+            <p className="text-sm mb-2">{t('cameraType.error')}</p>
             <Button 
               size="sm" 
               variant="outline" 
@@ -109,14 +111,14 @@ export default function CameraTile({
               data-testid={`button-retry-${id}`}
             >
               <RotateCcw className="w-4 h-4 mr-1" />
-              Retry
+              {t('actions.retry')}
             </Button>
           </div>
         )}
         
         {status === "offline" && (
           <div className="absolute inset-0 flex items-center justify-center text-white">
-            <p className="text-sm">Camera Offline</p>
+            <p className="text-sm">{t('cameraType.offline')}</p>
           </div>
         )}
         
@@ -125,7 +127,7 @@ export default function CameraTile({
             {/* Placeholder for actual video/image */}
             <div className="w-full h-full bg-gradient-to-br from-blue-900 to-blue-600 flex items-center justify-center">
               <div className="text-white text-center">
-                <p className="text-sm opacity-75">Live Stream</p>
+                <p className="text-sm opacity-75">{t('cameraType.live')}</p>
                 <p className="text-xs opacity-50">{kind}</p>
               </div>
             </div>
@@ -133,7 +135,7 @@ export default function CameraTile({
             {/* Stream overlay info */}
             <div className="absolute top-2 left-2">
               <Badge variant="default" className="text-xs">
-                LIVE
+                {t('cameraType.liveShort').toUpperCase()}
               </Badge>
             </div>
           </>

@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Plus, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/contexts/I18nContext";
 
 interface AddHostDialogProps {
   open: boolean;
@@ -38,14 +39,15 @@ export default function AddHostDialog({
     headers: '',
   });
   const { toast } = useToast();
+  const { t } = useI18n();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     if (!formData.name.trim() || !formData.baseUrl.trim()) {
       toast({
-        title: "Validation Error",
-        description: "Name and URL are required",
+        title: t('addHost.validationError'),
+        description: t('addHost.nameRequired'),
         variant: "destructive",
       });
       return;
@@ -61,8 +63,8 @@ export default function AddHostDialog({
       onSubmit?.(formData);
       
       toast({
-        title: "Host Added",
-        description: `Successfully added ${formData.name}`,
+        title: t('addHost.success'),
+        description: `${t('addHost.successMessage')} ${formData.name}`,
       });
       
       // Reset form
@@ -70,8 +72,8 @@ export default function AddHostDialog({
       onOpenChange(false);
     } catch (error) {
       toast({
-        title: "Error",
-        description: "Failed to add host. Please check the connection.",
+        title: t('addHost.error'),
+        description: t('addHost.errorMessage'),
         variant: "destructive",
       });
     } finally {
@@ -90,19 +92,19 @@ export default function AddHostDialog({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plus className="w-5 h-5" />
-              Add Frigate Server
+              {t('addHost.title')}
             </DialogTitle>
             <DialogDescription>
-              Connect to a new Frigate server to access its cameras and events.
+              {t('addHost.description')}
             </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-4 py-4">
             <div>
-              <Label htmlFor="host-name">Name</Label>
+              <Label htmlFor="host-name">{t('addHost.name')}</Label>
               <Input
                 id="host-name"
-                placeholder="e.g., Main Office"
+                placeholder={t('addHost.nameExample')}
                 value={formData.name}
                 onChange={(e) => handleInputChange('name', e.target.value)}
                 data-testid="input-host-name"
@@ -110,10 +112,10 @@ export default function AddHostDialog({
             </div>
             
             <div>
-              <Label htmlFor="host-url">Server URL</Label>
+              <Label htmlFor="host-url">{t('addHost.url')}</Label>
               <Input
                 id="host-url"
-                placeholder="https://frigate.example.com:8971"
+                placeholder={t('addHost.urlExample')}
                 value={formData.baseUrl}
                 onChange={(e) => handleInputChange('baseUrl', e.target.value)}
                 data-testid="input-host-url"
@@ -121,10 +123,10 @@ export default function AddHostDialog({
             </div>
             
             <div>
-              <Label htmlFor="host-headers">Authentication Headers (Optional)</Label>
+              <Label htmlFor="host-headers">{t('addHost.headers')}</Label>
               <Textarea
                 id="host-headers"
-                placeholder='{ "Authorization": "Bearer token", "Cookie": "session=..." }'
+                placeholder={t('addHost.headersExample')}
                 value={formData.headers}
                 onChange={(e) => handleInputChange('headers', e.target.value)}
                 className="font-mono text-sm"
@@ -132,7 +134,7 @@ export default function AddHostDialog({
                 data-testid="input-host-headers"
               />
               <p className="text-xs text-muted-foreground mt-1">
-                JSON format for custom headers if needed
+                {t('addHost.headersHint')}
               </p>
             </div>
           </div>
@@ -145,7 +147,7 @@ export default function AddHostDialog({
               disabled={isLoading}
               data-testid="button-cancel-add-host"
             >
-              Cancel
+              {t('actions.cancel')}
             </Button>
             <Button 
               type="submit" 
@@ -153,7 +155,7 @@ export default function AddHostDialog({
               data-testid="button-submit-add-host"
             >
               {isLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Add Server
+              {t('addHost.addServer')}
             </Button>
           </DialogFooter>
         </form>

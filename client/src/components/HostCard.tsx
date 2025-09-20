@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Settings, Trash2, Camera } from "lucide-react";
 import StatusIndicator from "./StatusIndicator";
+import { useI18n } from "@/contexts/I18nContext";
 
 interface HostCardProps {
   id: string;
@@ -25,6 +26,8 @@ export default function HostCard({
   onEdit,
   onDelete,
 }: HostCardProps) {
+  const { t } = useI18n();
+  
   const handleEdit = () => {
     console.log('Edit host:', id);
     onEdit?.(id);
@@ -69,18 +72,18 @@ export default function HostCard({
         <div className="flex items-center gap-2">
           <Camera className="w-4 h-4 text-muted-foreground" />
           <span className="text-sm text-muted-foreground">
-            {cameraCount} camera{cameraCount !== 1 ? 's' : ''}
+            {cameraCount} {cameraCount === 1 ? t('servers.camera') : t('servers.cameras')}
           </span>
         </div>
         
         <Badge variant={status === 'online' ? 'default' : 'secondary'}>
-          {status === 'online' ? 'Active' : 'Inactive'}
+          {status === 'online' ? t('servers.active') : t('servers.inactive')}
         </Badge>
       </div>
       
       {lastSeen && status !== 'online' && (
         <p className="text-xs text-muted-foreground mt-2">
-          Last seen: {lastSeen}
+          {t('servers.lastSeen')}: {lastSeen}
         </p>
       )}
     </Card>

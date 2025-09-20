@@ -28,8 +28,10 @@ import CameraGrid from "./CameraGrid";
 import DragDropGrid from "./DragDropGrid";
 import AddHostDialog from "./AddHostDialog";
 import ThemeToggle from "./ThemeToggle";
+import LanguageToggle from "./LanguageToggle";
 import StatusIndicator from "./StatusIndicator";
 import ServerTree from "./ServerTree";
+import { I18nProvider, useI18n } from "@/contexts/I18nContext";
 
 //todo: remove mock functionality
 const mockHosts = [
@@ -99,7 +101,8 @@ const mockViews = [
 
 type ViewType = "dashboard" | "hosts" | "cameras" | "views";
 
-export default function SurveillanceApp() {
+function SurveillanceAppContent() {
+  const { t } = useI18n();
   const [currentView, setCurrentView] = useState<ViewType>("dashboard");
   const [showAddHostDialog, setShowAddHostDialog] = useState(false);
   const [selectedCameras, setSelectedCameras] = useState<Set<string>>(new Set());
@@ -119,10 +122,10 @@ export default function SurveillanceApp() {
         return (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
-              <h1 className="text-2xl font-bold">Frigate Servers</h1>
+              <h1 className="text-2xl font-bold">{t('servers.title')}</h1>
               <Button onClick={() => setShowAddHostDialog(true)} data-testid="button-add-host">
                 <Plus className="w-4 h-4 mr-2" />
-                Add Server
+                {t('servers.addServer')}
               </Button>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -136,8 +139,8 @@ export default function SurveillanceApp() {
       case "cameras":
         return (
           <div className="space-y-6">
-            <h1 className="text-2xl font-bold">All Cameras</h1>
-            <CameraGrid cameras={mockCameras} title="All Available Cameras" />
+            <h1 className="text-2xl font-bold">{t('cameras.title')}</h1>
+            <CameraGrid cameras={mockCameras} title={t('cameras.allAvailable')} />
           </div>
         );
       
@@ -145,10 +148,10 @@ export default function SurveillanceApp() {
         return (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
-              <h1 className="text-2xl font-bold">Saved Views</h1>
+              <h1 className="text-2xl font-bold">{t('views.title')}</h1>
               <Button data-testid="button-create-view">
                 <Plus className="w-4 h-4 mr-2" />
-                Create View
+                {t('views.createView')}
               </Button>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -156,14 +159,14 @@ export default function SurveillanceApp() {
                 <div key={view.id} className="border rounded-lg p-4 hover-elevate" data-testid={`view-card-${view.id}`}>
                   <div className="flex items-center justify-between mb-2">
                     <h3 className="font-semibold">{view.name}</h3>
-                    {view.isPublic && <Badge variant="secondary">Public</Badge>}
+                    {view.isPublic && <Badge variant="secondary">{t('views.public')}</Badge>}
                   </div>
                   <p className="text-sm text-muted-foreground mb-3">
-                    {view.cameraCount} cameras
+                    {view.cameraCount} {t('servers.cameras')}
                   </p>
                   <Button size="sm" className="w-full" data-testid={`button-open-view-${view.id}`}>
                     <Eye className="w-4 h-4 mr-2" />
-                    Open View
+                    {t('views.openView')}
                   </Button>
                 </div>
               ))}
@@ -174,14 +177,14 @@ export default function SurveillanceApp() {
       default:
         return (
           <div className="space-y-6">
-            <h1 className="text-2xl font-bold">Security Dashboard</h1>
+            <h1 className="text-2xl font-bold">{t('dashboard.title')}</h1>
             
             {/* Status Overview */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="border rounded-lg p-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm text-muted-foreground">Active Servers</p>
+                    <p className="text-sm text-muted-foreground">{t('dashboard.activeServers')}</p>
                     <p className="text-2xl font-bold">{onlineHosts}/{mockHosts.length}</p>
                   </div>
                   <Server className="w-8 h-8 text-muted-foreground" />
@@ -191,7 +194,7 @@ export default function SurveillanceApp() {
               <div className="border rounded-lg p-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm text-muted-foreground">Total Cameras</p>
+                    <p className="text-sm text-muted-foreground">{t('dashboard.totalCameras')}</p>
                     <p className="text-2xl font-bold">{totalCameras}</p>
                   </div>
                   <Camera className="w-8 h-8 text-muted-foreground" />
@@ -201,7 +204,7 @@ export default function SurveillanceApp() {
               <div className="border rounded-lg p-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm text-muted-foreground">Active Views</p>
+                    <p className="text-sm text-muted-foreground">{t('dashboard.activeViews')}</p>
                     <p className="text-2xl font-bold">{mockViews.length}</p>
                   </div>
                   <Eye className="w-8 h-8 text-muted-foreground" />
@@ -212,7 +215,7 @@ export default function SurveillanceApp() {
             {/* Main Camera Grid with Drag & Drop */}
             <DragDropGrid 
               cameras={mockCameras} 
-              title="Live Surveillance" 
+              title={t('dashboard.liveTitle')} 
               editable={true}
               isEditing={isGridEditing}
               onEditingChange={setIsGridEditing}
@@ -232,7 +235,7 @@ export default function SurveillanceApp() {
           <Sidebar>
             <SidebarContent>
               <SidebarGroup>
-                <SidebarGroupLabel>Surveillance System</SidebarGroupLabel>
+                <SidebarGroupLabel>{t('sidebar.surveillanceSystem')}</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     <SidebarMenuItem>
@@ -241,7 +244,7 @@ export default function SurveillanceApp() {
                         data-testid="nav-dashboard"
                       >
                         <Eye className="w-4 h-4" />
-                        <span>Dashboard</span>
+                        <span>{t('nav.dashboard')}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                     <SidebarMenuItem>
@@ -250,7 +253,7 @@ export default function SurveillanceApp() {
                         data-testid="nav-hosts"
                       >
                         <Server className="w-4 h-4" />
-                        <span>Servers</span>
+                        <span>{t('nav.hosts')}</span>
                         <Badge variant="outline" className="ml-auto">
                           {mockHosts.length}
                         </Badge>
@@ -262,7 +265,7 @@ export default function SurveillanceApp() {
                         data-testid="nav-cameras"
                       >
                         <Camera className="w-4 h-4" />
-                        <span>Cameras</span>
+                        <span>{t('nav.cameras')}</span>
                         <Badge variant="outline" className="ml-auto">
                           {totalCameras}
                         </Badge>
@@ -274,7 +277,7 @@ export default function SurveillanceApp() {
                         data-testid="nav-views"
                       >
                         <Eye className="w-4 h-4" />
-                        <span>Saved Views</span>
+                        <span>{t('nav.views')}</span>
                         <Badge variant="outline" className="ml-auto">
                           {mockViews.length}
                         </Badge>
@@ -286,7 +289,7 @@ export default function SurveillanceApp() {
               
               {/* Server Tree */}
               <SidebarGroup>
-                <SidebarGroupLabel>Servers & Cameras</SidebarGroupLabel>
+                <SidebarGroupLabel>{t('sidebar.serversAndCameras')}</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <ServerTree
                     hosts={mockHosts}
@@ -313,10 +316,11 @@ export default function SurveillanceApp() {
             <header className="flex items-center justify-between p-4 border-b">
               <div className="flex items-center gap-4">
                 <SidebarTrigger data-testid="button-sidebar-toggle" />
-                <h1 className="text-lg font-semibold">Frigate MultiView</h1>
+                <h1 className="text-lg font-semibold">{t('header.title')}</h1>
               </div>
               
               <div className="flex items-center gap-2">
+                <LanguageToggle />
                 <ThemeToggle />
                 <Button 
                   variant="ghost" 
@@ -356,5 +360,13 @@ export default function SurveillanceApp() {
         />
       </SidebarProvider>
     </ThemeProvider>
+  );
+}
+
+export default function SurveillanceApp() {
+  return (
+    <I18nProvider defaultLocale="en">
+      <SurveillanceAppContent />
+    </I18nProvider>
   );
 }

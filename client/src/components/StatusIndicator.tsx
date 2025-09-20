@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/contexts/I18nContext";
 
 type StatusType = "online" | "offline" | "warning" | "error" | "loading";
 
@@ -9,33 +10,33 @@ interface StatusIndicatorProps {
   size?: "sm" | "md" | "lg";
 }
 
-const statusConfig = {
+const getStatusConfig = (t: any) => ({
   online: {
     color: "bg-green-500",
-    label: "Online",
+    label: t('status.online'),
     pulse: true,
   },
   offline: {
     color: "bg-gray-400",
-    label: "Offline",
+    label: t('status.offline'),
     pulse: false,
   },
   warning: {
     color: "bg-amber-500",
-    label: "Warning",
+    label: t('status.warning'),
     pulse: true,
   },
   error: {
     color: "bg-red-500",
-    label: "Error",
+    label: t('status.error'),
     pulse: false,
   },
   loading: {
     color: "bg-blue-500",
-    label: "Loading",
+    label: t('status.loading'),
     pulse: true,
   },
-};
+});
 
 const sizeConfig = {
   sm: "w-2 h-2",
@@ -49,6 +50,8 @@ export default function StatusIndicator({
   showLabel = false,
   size = "md",
 }: StatusIndicatorProps) {
+  const { t } = useI18n();
+  const statusConfig = getStatusConfig(t);
   const config = statusConfig[status];
   const displayLabel = label || config.label;
 

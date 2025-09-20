@@ -1,10 +1,10 @@
 import { useState, useCallback } from "react";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Grid, Plus, Save, Share, X } from "lucide-react";
 import CameraTile from "./CameraTile";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/contexts/I18nContext";
 
 interface Camera {
   id: string;
@@ -36,7 +36,7 @@ type GridLayout = "1x1" | "2x2" | "3x3" | "4x4";
 
 export default function DragDropGrid({
   cameras,
-  title = "Camera View",
+  title,
   editable = false,
   isEditing: externalIsEditing,
   onEditingChange,
@@ -45,9 +45,12 @@ export default function DragDropGrid({
   onAddCamera,
   onCameraRemove,
 }: DragDropGridProps) {
+  const { t } = useI18n();
   const [layout, setLayout] = useState<GridLayout>("2x2");
   const [internalIsEditing, setInternalIsEditing] = useState(false);
   const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
+  
+  const gridTitle = title || t('cameras.title');
   
   // Use external editing state if provided, otherwise use internal
   const isEditing = externalIsEditing !== undefined ? externalIsEditing : internalIsEditing;
@@ -209,7 +212,7 @@ export default function DragDropGrid({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <h2 className="text-xl font-semibold">{title}</h2>
-          <Badge variant="outline">{activeCameras}/{gridSlots.length} slots</Badge>
+          <Badge variant="outline">{activeCameras}/{gridSlots.length} {t('cameras.slots')}</Badge>
         </div>
         
         <div className="flex items-center gap-2">
@@ -239,7 +242,7 @@ export default function DragDropGrid({
                 data-testid="button-add-camera"
               >
                 <Plus className="w-4 h-4 mr-1" />
-                Add Camera
+                {t('cameras.addCamera')}
               </Button>
               
               {isEditing ? (
@@ -249,7 +252,7 @@ export default function DragDropGrid({
                   data-testid="button-save-view"
                 >
                   <Save className="w-4 h-4 mr-1" />
-                  Save
+                  {t('actions.save')}
                 </Button>
               ) : (
                 <Button
@@ -258,7 +261,7 @@ export default function DragDropGrid({
                   onClick={() => setIsEditing(true)}
                   data-testid="button-edit-view"
                 >
-                  Edit
+                  {t('actions.edit')}
                 </Button>
               )}
               
@@ -269,7 +272,7 @@ export default function DragDropGrid({
                 data-testid="button-share-view"
               >
                 <Share className="w-4 h-4 mr-1" />
-                Share
+                {t('actions.share')}
               </Button>
             </>
           )}
@@ -325,7 +328,7 @@ export default function DragDropGrid({
             ) : (
               <div className="text-center text-muted-foreground p-4">
                 <Grid className="w-8 h-8 mx-auto mb-2" />
-                <p className="text-sm">Drop camera here</p>
+                <p className="text-sm">{t('cameras.dropHere')}</p>
               </div>
             )}
           </div>
